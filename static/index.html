@@ -3,74 +3,125 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Mic Drop — Karaoke</title>
-<meta name="theme-color" content="#0d0816">
+<title>Mic Drop — Karaoke night, your phones are the mics</title>
+<meta name="theme-color" content="#150b0c">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500..700&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/app.css">
 <style>
   body.index { min-height: 100dvh; display: flex; flex-direction: column; }
-  .shell { position: relative; z-index: 3; flex: 1; width: 100%; max-width: 980px; margin: 0 auto; padding: 26px 24px 40px; display: flex; flex-direction: column; }
-  .brand { font-size: 19px; }
-  .hero { margin: auto 0; padding: 30px 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 40px; align-items: center; }
-  .hero h1 { font: 800 clamp(40px, 6vw, 68px)/0.98 var(--display); letter-spacing: -.03em; margin: 0 0 16px; }
-  .hero p { font-size: 17px; line-height: 1.55; color: var(--cream-soft); margin: 0 0 28px; max-width: 42ch; }
-  .choice { display: flex; flex-direction: column; gap: 12px; }
-  .choice a { text-decoration: none; color: inherit; display: flex; align-items: center; gap: 16px; padding: 18px 20px; border-radius: 22px; border: 1px solid var(--hair); background: var(--card); transition: background .16s, transform .16s, border-color .16s; }
-  .choice a:hover { background: var(--card-hi); border-color: rgba(255, 243, 226, .24); transform: translateY(-2px); }
-  .choice a.primary { background: var(--cream); color: var(--night); border-color: transparent; }
-  .choice a.primary:hover { background: #fff; }
-  .choice .ic { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 243, 226, .1); flex: none; }
-  .choice a.primary .ic { background: rgba(13, 8, 22, .1); }
-  .choice .ic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-  .choice .ct { font: 700 19px/1.15 var(--display); letter-spacing: -.01em; }
-  .choice .cs { font-size: 13.5px; opacity: .68; margin-top: 3px; }
-  .qr-card { background: linear-gradient(165deg, rgba(255, 243, 226, .1), rgba(255, 243, 226, .03)); border: 1px solid var(--hair); border-radius: 26px; padding: 22px; display: flex; flex-direction: column; gap: 14px; }
-  .qr-wrap { background: var(--cream); border-radius: 18px; padding: 14px; aspect-ratio: 1; display: grid; place-items: center; max-width: 260px; width: 100%; margin: 0 auto; }
-  .qr-wrap img { width: 100%; height: 100%; display: block; }
-  .qr-card h2 { font: 700 22px/1.15 var(--display); margin: 0; letter-spacing: -.01em; }
-  .qr-card p { margin: 0; font-size: 14px; color: var(--cream-soft); line-height: 1.5; }
-  .join-url { font: 600 13px/1.4 ui-monospace, 'SF Mono', monospace; color: var(--amber); word-break: break-all; text-decoration: none; }
-  @media (max-width: 760px) {
-    .hero { grid-template-columns: 1fr; gap: 28px; margin: 12px 0 0; padding: 12px 0; }
+  .shell {
+    position: relative; z-index: 3; flex: 1; width: 100%; max-width: 1120px; margin: 0 auto;
+    padding: 28px 32px 30px; display: flex; flex-direction: column;
+  }
+  .brand-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .brand-row .tag { font: 600 12.5px/1 var(--ui); color: var(--dim); }
+
+  .hero {
+    flex: 1; display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
+    gap: clamp(32px, 6vw, 84px); align-items: center; padding: 36px 0 30px;
+  }
+  .hero h1 {
+    font: 600 clamp(46px, 6.4vw, 88px)/0.95 var(--display);
+    letter-spacing: -.038em; margin: 0 0 20px; text-wrap: balance;
+    font-optical-sizing: auto;
+  }
+  .hero .lede {
+    font-size: 17px; line-height: 1.55; color: var(--cream-soft);
+    margin: 0 0 30px; max-width: 44ch; text-wrap: pretty;
+  }
+
+  .choice { display: flex; flex-direction: column; gap: 12px; max-width: 520px; }
+  .choice-card {
+    display: flex; align-items: center; gap: 16px; padding: 17px 20px;
+    border-radius: 16px; text-decoration: none;
+    border: 1px solid var(--hair); background: rgba(247, 236, 216, .035);
+    transition: background-color .16s ease, border-color .16s ease, transform .14s ease;
+  }
+  .choice-card:hover { background: rgba(247, 236, 216, .075); border-color: var(--hair-hi); transform: translateY(-1px); }
+  .choice-card:active { transform: scale(.988); }
+  .choice-card.primary { background: var(--paper); color: var(--ink); border-color: transparent; box-shadow: 0 18px 44px rgba(0, 0, 0, .32); }
+  .choice-card.primary:hover { background: var(--paper-hi); }
+  .choice-card .ic {
+    width: 44px; height: 44px; border-radius: 12px; flex: none;
+    display: grid; place-items: center; background: rgba(247, 236, 216, .09);
+  }
+  .choice-card.primary .ic { background: rgba(42, 21, 20, .09); }
+  .choice-card .ic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .choice-card .ct { display: block; font: 650 19px/1.15 var(--display); letter-spacing: -.016em; }
+  .choice-card .cs { display: block; margin-top: 3px; font-size: 13px; line-height: 1.4; opacity: .68; }
+
+  .invite-pass { width: 100%; max-width: 388px; justify-self: end; }
+  .invite-pass .qr-wrap { max-width: 236px; }
+
+  .foot { font-size: 12.5px; color: var(--dim); padding-top: 8px; }
+
+  @media (max-width: 860px) {
+    .shell { padding: 22px 22px 24px; }
+    .hero { grid-template-columns: 1fr; gap: 36px; padding: 30px 0 22px; align-items: start; }
+    .hero h1 { font-size: clamp(42px, 11vw, 68px); }
+    .invite-pass { max-width: 400px; justify-self: center; }
+    .choice { max-width: none; }
+  }
+  @media (max-width: 420px) {
+    .shell { padding: 18px 18px 22px; }
+    .brand-row .tag { display: none; }
+    .hero .lede { font-size: 16px; }
   }
 </style>
 </head>
 <body class="index">
-<div class="ambient"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
-<div class="grain"></div>
-<div class="vignette"></div>
+<div class="ambient" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+<div class="vignette" aria-hidden="true"></div>
 
-<div class="shell">
-  <div class="brand">
-    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/></svg>
-    Mic Drop
-  </div>
+<main class="shell">
+  <header class="brand-row">
+    <div class="brand">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/></svg>
+      </span>
+      Mic Drop
+    </div>
+    <span class="tag">Karaoke on the home network</span>
+  </header>
 
-  <div class="hero">
+  <section class="hero">
     <div>
-      <h1>Karaoke night. Your phones are the mics.</h1>
-      <p>One screen plays the music and scrolls the lyrics in sync. Every phone in the room joins as a microphone and its voice comes out of the screen’s speakers, mixed with the track.</p>
+      <h1>Your phones are the microphones.</h1>
+      <p class="lede">One laptop runs the stage: the backing track, word-by-word lyrics, and every voice in the room mixed through its speakers. No apps, no accounts — guests scan a code and sing.</p>
       <div class="choice">
-        <a class="primary" href="/screen">
-          <span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>
-          <span><span class="ct">Open the stage</span><br><span class="cs">On the laptop or TV: music, lyrics, and the speakers</span></span>
+        <a class="choice-card primary" href="/screen">
+          <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>
+          <span>
+            <span class="ct">Open the stage</span>
+            <span class="cs">On the laptop plugged into the speakers</span>
+          </span>
         </a>
-        <a href="/mic">
-          <span class="ic"><svg viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/></svg></span>
-          <span><span class="ct">Join as a mic</span><br><span class="cs">On your phone: sing, and the room hears you</span></span>
+        <a class="choice-card" href="/mic">
+          <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/></svg></span>
+          <span>
+            <span class="ct">Join as a mic</span>
+            <span class="cs">On your phone — sing, and the room hears you</span>
+          </span>
         </a>
       </div>
     </div>
-    <div class="qr-card">
-      <h2>Singers scan here</h2>
-      <div class="qr-wrap"><img id="qr" alt="QR code to join as a microphone"></div>
-      <p>Scan with your phone camera, tap “Join as a mic”, allow the microphone — you’re on stage.</p>
+
+    <aside class="pass invite-pass" aria-label="Invite singers">
+      <div class="pass-head">
+        <h2>Singers scan here</h2>
+        <span class="pass-stamp" aria-hidden="true">Admit one</span>
+      </div>
+      <div class="qr-wrap"><img id="qr" width="240" height="240" alt="QR code to join as a microphone" decoding="async"></div>
+      <p>Scan with your phone camera, tap “Join as a mic”, and allow the microphone. You’re on stage in seconds.</p>
       <a class="join-url" id="joinUrl" href="#"></a>
-    </div>
-  </div>
-</div>
+    </aside>
+  </section>
+
+  <footer class="foot">Works with the phones already in everyone’s pockets.</footer>
+</main>
 
 <script>
   fetch('/api/config').then(r => r.json()).then(cfg => {

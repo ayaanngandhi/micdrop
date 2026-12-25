@@ -2,112 +2,176 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mic Drop — Microphone</title>
-<meta name="theme-color" content="#0d0816">
+<meta name="theme-color" content="#150b0c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:ital,wght@0,400..700;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500..700&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/app.css">
 <style>
   body.micpage { min-height: 100dvh; display: flex; flex-direction: column; overflow-x: hidden; }
-  .shell { position: relative; z-index: 3; flex: 1; display: flex; flex-direction: column; padding: max(18px, env(safe-area-inset-top)) 22px max(24px, env(safe-area-inset-bottom)); max-width: 520px; width: 100%; margin: 0 auto; }
-  .mic-brand { display: flex; align-items: center; gap: 9px; font: 700 17px/1 var(--display); }
-  .mic-brand svg { width: 20px; height: 20px; }
+  .shell {
+    position: relative; z-index: 3; flex: 1; display: flex; flex-direction: column;
+    width: 100%; max-width: 460px; margin: 0 auto;
+    padding: max(20px, env(safe-area-inset-top)) 22px max(22px, env(safe-area-inset-bottom));
+  }
+  .mic-brand { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .mic-brand .room-hint { font-size: 12px; font-weight: 600; color: var(--dim); }
 
   /* ---------- join view ---------- */
-  #joinView { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 18px 0 8px; }
-  #joinView h1 { font: 800 clamp(40px, 12vw, 56px)/0.98 var(--display); letter-spacing: -.03em; margin: 0 0 14px; }
-  .lede { font-size: 16.5px; line-height: 1.5; color: var(--cream-soft); margin: 0 0 26px; max-width: 32ch; }
-  .field { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+  #joinView { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 22px 0 8px; }
+  #joinView h1 {
+    font: 600 clamp(44px, 13.5vw, 62px)/0.96 var(--display);
+    letter-spacing: -.036em; margin: 0 0 16px; text-wrap: balance;
+  }
+  .lede { font-size: 16.5px; line-height: 1.52; color: var(--cream-soft); margin: 0 0 28px; max-width: 34ch; text-wrap: pretty; }
+  .field { display: flex; flex-direction: column; gap: 9px; margin-bottom: 16px; }
   .field span { font-size: 13px; font-weight: 600; color: var(--cream-soft); }
-  .field input { background: rgba(255, 243, 226, .07); border: 1px solid var(--hair); border-radius: 16px; padding: 16px 18px; font-size: 17px; outline: none; width: 100%; }
+  .field input {
+    width: 100%; background: rgba(247, 236, 216, .05); color: var(--cream);
+    border: 1px solid var(--hair); border-radius: 14px; padding: 16px 17px;
+    font-size: 17px; transition: border-color .16s ease, background-color .16s ease;
+  }
   .field input::placeholder { color: var(--dim); }
-  .field input:focus { border-color: rgba(255, 243, 226, .36); }
-  .big-btn { width: 100%; border: 0; border-radius: 999px; padding: 19px 24px; font: 700 17px/1 var(--ui); background: var(--cream); color: var(--night); cursor: pointer; transition: transform .12s ease, background .15s; box-shadow: 0 10px 34px rgba(255, 181, 82, .18); }
-  .big-btn:hover { background: #fff; }
+  .field input:hover { border-color: var(--hair-hi); }
+  .field input:focus { border-color: var(--brass); background: rgba(247, 236, 216, .07); }
+  .big-btn {
+    width: 100%; min-height: 56px; border: 0; border-radius: 999px; padding: 18px 24px;
+    font: 700 16.5px/1 var(--ui); background: var(--paper); color: var(--ink);
+    cursor: pointer; box-shadow: 0 14px 38px rgba(0, 0, 0, .35);
+    transition: background-color .16s ease, transform .1s ease, opacity .16s ease;
+  }
+  .big-btn:hover { background: var(--paper-hi); }
   .big-btn:active { transform: scale(.975); }
-  .big-btn:disabled { opacity: .55; }
-  .err { background: rgba(255, 107, 107, .16); border: 1px solid rgba(255, 107, 107, .4); color: #ffb4b4; padding: 12px 14px; border-radius: 14px; font-size: 14px; line-height: 1.45; margin: 14px 0 0; }
-  .fine { font-size: 12.5px; line-height: 1.55; color: var(--dim); margin: 16px 0 0; }
+  .big-btn:disabled { opacity: .6; cursor: progress; }
+  .err {
+    background: rgba(255, 90, 63, .12); border: 1px solid rgba(255, 90, 63, .42);
+    color: #ffc4b6; padding: 12px 14px; border-radius: 14px;
+    font-size: 14px; line-height: 1.45; margin: 14px 0 0;
+  }
+  .fine { font-size: 12.5px; line-height: 1.55; color: var(--dim); margin: 16px 0 0; text-wrap: pretty; }
+  .fine strong { color: var(--cream-soft); font-weight: 600; }
 
   /* ---------- live view ---------- */
-  #liveView { flex: 1; display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; padding-top: 6px; gap: 12px; }
-  .orb-wrap { display: flex; flex-direction: column; align-items: center; padding-top: max(6px, 3vh); }
-  .orb { width: min(56vw, 250px); aspect-ratio: 1; border-radius: 50%; position: relative; display: grid; place-items: center; --lv: 0;
-    background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, .38), transparent 42%), radial-gradient(circle at 50% 50%, var(--rose) 0%, #b0397a 46%, #4a1f6e 78%, #241238 100%);
-    box-shadow: 0 0 calc(30px + var(--lv) * 70px) rgba(255, 95, 143, calc(.25 + var(--lv) * .45)), inset 0 0 40px rgba(255, 255, 255, .08);
-    transform: scale(calc(1 + var(--lv) * .17));
-    transition: transform .09s ease-out, box-shadow .2s ease-out; }
-  .orb::before { content: ''; position: absolute; inset: -14px; border-radius: 50%; border: 1.5px solid rgba(255, 243, 226, .16); }
-  .orb::after { content: ''; position: absolute; inset: -26px; border-radius: 50%; border: 1px solid rgba(255, 243, 226, .07); }
-  .orb-core { width: 46%; height: 46%; display: grid; place-items: center; opacity: .92; }
-  .orb-core svg { width: 70%; height: 70%; fill: none; stroke: var(--cream); stroke-width: 1.6; stroke-linecap: round; }
-  .orb.muted { filter: grayscale(.85) brightness(.72); }
-  .orb-name { margin-top: 40px; font: 700 26px/1.1 var(--display); letter-spacing: -.015em; }
-  .orb-state { margin-top: 7px; font-size: 13px; font-weight: 600; color: var(--cream-soft); display: flex; align-items: center; gap: 6px; }
+  #liveView { flex: 1; display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; gap: 14px; padding-top: 4px; }
+  .orb-wrap { display: flex; flex-direction: column; align-items: center; padding-top: max(4px, 2.2vh); }
+  .orb-stage { position: relative; display: grid; place-items: center; padding: 18px; }
+  .orb {
+    width: min(56vw, 236px); aspect-ratio: 1; border-radius: 50%; position: relative; --lv: 0;
+    display: grid; place-items: center;
+    background:
+      radial-gradient(circle at 34% 27%, rgba(255, 248, 236, .58), transparent 36%),
+      radial-gradient(circle at 50% 48%, #ff6a47 0%, #c43524 44%, #5c1818 78%, #2a0f10 100%);
+    box-shadow: 0 22px 58px rgba(0, 0, 0, .46), inset 0 0 0 1px rgba(255, 220, 180, .2);
+    transform: scale(calc(1 + var(--lv) * .13));
+    transition: transform .12s cubic-bezier(.2, .8, .3, 1), filter .3s ease;
+  }
+  .orb::before {
+    content: ''; position: absolute; inset: -21%; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle, rgba(255, 106, 71, .42), rgba(233, 181, 101, .14) 48%, transparent 70%);
+    opacity: calc(.32 + var(--lv) * .68);
+    transform: scale(calc(.9 + var(--lv) * .3));
+  }
+  .orb::after {
+    content: ''; position: absolute; inset: -13%; border-radius: 50%; pointer-events: none;
+    border: 1px solid rgba(247, 236, 216, .16);
+    transform: scale(calc(1 + var(--lv) * .07));
+  }
+  .orb-core { width: 44%; height: 44%; display: grid; place-items: center; position: relative; }
+  .orb-core svg { width: 72%; height: 72%; fill: none; stroke: var(--paper); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .orb.muted { filter: grayscale(.8) brightness(.68); }
+  .orb-name { margin-top: 30px; font: 650 28px/1.08 var(--display); letter-spacing: -.022em; text-align: center; max-width: 100%; overflow-wrap: anywhere; }
+  .orb-state { margin-top: 9px; font-size: 13px; font-weight: 600; color: var(--cream-soft); display: flex; align-items: center; gap: 7px; text-align: center; }
 
-  .now { background: var(--card); border: 1px solid var(--hair); border-radius: 22px; padding: 16px 18px; min-height: 86px; }
-  .now-title { font: 700 16px/1.25 var(--display); letter-spacing: -.01em; color: var(--cream-soft); }
-  .now-line { margin-top: 6px; font: 700 22px/1.22 var(--display); letter-spacing: -.012em; min-height: 27px; }
+  .now {
+    background: var(--paper); color: var(--ink); border-radius: 16px; padding: 15px 17px 16px;
+    min-height: 128px; display: flex; flex-direction: column; gap: 4px;
+    box-shadow: 0 20px 46px rgba(0, 0, 0, .36), inset 0 1px 0 rgba(255, 255, 255, .7);
+  }
+  .now-label { font: 700 11.5px/1 var(--ui); color: var(--signal-deep); letter-spacing: .005em; }
+  .now-title { font: 650 15.5px/1.3 var(--display); letter-spacing: -.012em; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now-line { margin-top: 5px; font: 600 21px/1.25 var(--display); letter-spacing: -.014em; color: var(--ink); min-height: 52px; overflow-wrap: anywhere; }
 
   .mic-actions { display: flex; gap: 10px; }
-  .round-btn { flex: 1; border: 1px solid var(--hair); background: rgba(255, 243, 226, .07); color: var(--cream); border-radius: 999px; padding: 17px 10px; font: 700 15.5px/1 var(--ui); cursor: pointer; transition: transform .12s, background .15s; }
+  .round-btn {
+    flex: 1; min-height: 54px; border-radius: 999px; padding: 15px 12px;
+    border: 1px solid var(--hair); background: transparent; color: var(--cream);
+    font: 650 15.5px/1 var(--ui); cursor: pointer; white-space: nowrap;
+    transition: background-color .16s ease, border-color .16s ease, transform .1s ease, color .16s ease;
+  }
+  .round-btn:hover { background: rgba(247, 236, 216, .075); border-color: var(--hair-hi); }
   .round-btn:active { transform: scale(.97); }
-  #muteBtn { background: rgba(255, 243, 226, .14); border-color: rgba(255, 243, 226, .22); }
-  #discBtn { background: transparent; color: var(--cream-soft); }
-  .round-btn.muted { background: #ff6b6b; color: var(--night); border-color: transparent; }
-  .round-btn.ghost { flex: 0 0 34%; color: var(--cream-soft); }
-  .round-btn.primary-wide { flex: 1; background: var(--cream); color: var(--night); border-color: transparent; font-weight: 700; }
+  .round-btn.primary { background: var(--paper); color: var(--ink); border-color: transparent; box-shadow: 0 12px 30px rgba(0, 0, 0, .3); }
+  .round-btn.primary:hover { background: var(--paper-hi); }
+  .round-btn.ghost { flex: 0 0 36%; color: var(--cream-soft); border-color: var(--hair); }
+  .round-btn.primary-wide { flex: 1; }
+  #muteBtn.muted { background: var(--signal); color: var(--paper); border-color: transparent; }
+
+  @media (max-height: 700px) {
+    .orb { width: min(42vw, 190px); }
+    .orb-name { margin-top: 20px; }
+    .orb-stage { padding: 18px 18px 10px; }
+    .now { min-height: 112px; }
+    .now-line { min-height: 44px; font-size: 19px; }
+  }
 </style>
 </head>
 <body class="micpage">
-<div class="ambient"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
-<div class="grain"></div>
-<div class="vignette"></div>
+<div class="ambient" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+<div class="vignette" aria-hidden="true"></div>
 
 <div class="shell">
   <header class="mic-brand">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/></svg>
-    Mic Drop
+    <div class="brand">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/></svg>
+      </span>
+      Mic Drop
+    </div>
+    <span class="room-hint">Phone mic</span>
   </header>
 
   <section id="joinView">
-    <h1>Be the mic.</h1>
-    <p class="lede">Your phone turns into a wireless microphone for the karaoke screen in the room.</p>
+    <h1>Grab the mic.</h1>
+    <p class="lede">Your phone becomes a wireless microphone for the karaoke screen in the room.</p>
     <label class="field">
       <span>What should the screen call you?</span>
-      <input id="nameInput" maxlength="24" placeholder="Your name" autocomplete="off" autocapitalize="words" enterkeyhint="go">
+      <input id="nameInput" name="name" maxlength="24" placeholder="Your name…" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go">
     </label>
     <button id="joinBtn" class="big-btn">Join as a mic</button>
-    <p id="joinErr" class="err hidden"></p>
+    <p id="joinErr" class="err hidden" role="alert" aria-live="polite"></p>
     <p class="fine">Your browser will ask for microphone access — tap <strong>Allow</strong>. Hold the phone near your mouth and sing toward it. The screen filters out background music and mixes your voice into the speakers.</p>
   </section>
 
   <section id="liveView" class="hidden">
     <div class="orb-wrap">
-      <div class="orb" id="orb">
-        <div class="orb-core">
-          <svg viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/></svg>
+      <div class="orb-stage">
+        <div class="orb" id="orb">
+          <div class="orb-core">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/></svg>
+          </div>
         </div>
       </div>
       <div class="orb-name" id="liveName">Singer</div>
-      <div class="orb-state"><span class="dot live" id="micDot"></span><span id="liveState">Live on the big screen</span></div>
+      <div class="orb-state"><span class="dot live" id="micDot"></span><span id="liveState" aria-live="polite">Live on the big screen</span></div>
     </div>
 
     <div class="now">
+      <div class="now-label">Now singing</div>
       <div class="now-title" id="nowTitle">Waiting for a song…</div>
       <div class="now-line" id="nowLine"></div>
     </div>
 
     <div class="mic-actions" id="actionsConnected">
-      <button id="muteBtn" class="round-btn">Mute me</button>
-      <button id="discBtn" class="round-btn">Disconnect</button>
+      <button id="muteBtn" class="round-btn primary">Mute me</button>
+      <button id="discBtn" class="round-btn ghost">Disconnect</button>
     </div>
     <div class="mic-actions hidden" id="actionsDisconnected">
-      <button id="reconnectBtn" class="round-btn primary-wide">Reconnect to the screen</button>
+      <button id="reconnectBtn" class="round-btn primary primary-wide">Reconnect to the screen</button>
       <button id="leaveBtn" class="round-btn ghost">Leave</button>
     </div>
     <p class="fine">Hold the phone close and sing toward it — quiet background sound is filtered out automatically.</p>
@@ -186,9 +250,11 @@
     state.name = name;
     const btn = $('#joinBtn');
     btn.disabled = true;
+    btn.textContent = 'Opening the mic…';
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       btn.disabled = false;
+      btn.textContent = 'Join as a mic';
       showErr(location.protocol === 'https:' || location.hostname === 'localhost'
         ? 'This browser has no microphone API available.'
         : 'Microphones only work over HTTPS. Open the secure link shown on the big screen (https://…).');
@@ -200,6 +266,7 @@
       });
     } catch (err) {
       btn.disabled = false;
+      btn.textContent = 'Join as a mic';
       const n = err && err.name;
       if (n === 'NotAllowedError' || n === 'SecurityError') showErr('Microphone access was blocked. Tap the lock icon next to the address, allow the microphone, then press “Join as a mic” again.');
       else if (n === 'NotFoundError' || n === 'OverconstrainedError') showErr('No microphone was found on this device.');
@@ -213,6 +280,7 @@
       catch (err) { state.ac = new AC(); }
     } catch (err) {
       btn.disabled = false;
+      btn.textContent = 'Join as a mic';
       showErr('Web Audio is not available in this browser.');
       return;
     }
@@ -331,7 +399,9 @@
     state.stream = null; state.ac = null; state.ws = null; state.proc = null;
     $('#liveView').classList.add('hidden');
     $('#joinView').classList.remove('hidden');
-    $('#joinBtn').disabled = false;
+    const btn = $('#joinBtn');
+    btn.disabled = false;
+    btn.textContent = 'Join as a mic';
   }
 
   let wakeLock = null;

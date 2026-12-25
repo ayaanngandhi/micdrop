@@ -119,9 +119,9 @@ def extract_video_id(text):
 
 def classify_kind(title):
     t = str(title or "").lower()
-    if "karaoke" in t:
+    if "karaoke" in t or "karoke" in t:
         return "karaoke"
-    if any(w in t for w in ("instrumental", "backing", "minus", "no vocal", "no guide")):
+    if any(w in t for w in GOOD_WORDS if w not in ("karaoke", "karoke")):
         return "instrumental"
     if any(w in t for w in ("official video", "official audio", "official music video", "lyrics", "lyric video")):
         return "original"
@@ -438,6 +438,50 @@ def title_case_if_flat(name):
     return s
 
 
+def find_karaoke_pair(title, hint, lyric_cands):
+    if not lyric_cands:
+        return None
+    cleaned = clean_title(title)
+    parts = [cleaned]
+    hl = str(hint or "").strip()
+    if hl and hl.lower() not in cleaned.lower():
+        parts.append(hl)
+    parts.append("karaoke")
+    query = " ".join(p for p in parts if p)
+    try:
+        search = yt_search_results(query, 10)
+    except Exception:
+        search = []
+    primary = SEP_RE.split(clean_title(title))[0].strip().lower()
+    hint_l = hl.lower()
+
+    def matches_song(r):
+        tr = re.sub(r"\s+", " ", str(r.get("trackName") or "")).strip().lower()
+        return bool(tr) and ((primary and (primary in tr or tr in primary))
+                             or (hint_l and (hint_l in tr or tr in hint_l)))
+
+    relevant = [r for r in lyric_cands if matches_song(r)]
+    if relevant:
+        lyric_cands = relevant
+    karaoke = karaoke_candidates(search)
+    timed_lyrics = [r for r in lyric_cands
+                    if isinstance(r.get("duration"), (int, float)) and r["duration"] > 0]
+    best_pair = None
+    for c in karaoke:
+        cd = c.get("duration")
+        if not isinstance(cd, (int, float)) or cd <= 0:
+            continue
+        lyric = pick_lyric(timed_lyrics, cd)
+        if not lyric:
+            continue
+        gap = abs(float(cd) - float(lyric["duration"]))
+        if best_pair is None or gap < best_pair[0]:
+            best_pair = (gap, c, lyric)
+    if best_pair is None or best_pair[0] > 12:
+        return None
+    return best_pair[1], best_pair[2]
+
+
 def import_song(video_id, mode, hint):
     try:
         meta = yt_video_meta(video_id)
@@ -454,48 +498,32 @@ def import_song(video_id, mode, hint):
     chosen_id = video_id
     chosen_title = title
     chosen_dur = meta_dur
+    swapped = False
+    fallback = False
+    note = None
+    requested = {"id": video_id, "title": title}
     if mode == "find_karaoke":
-        parts = [cleaned]
-        hl = str(hint or "").strip()
-        if hl and hl.lower() not in cleaned.lower():
-            parts.append(hl)
-        parts.append("karaoke")
-        query = " ".join(p for p in parts if p)
-        try:
-            search = yt_search_results(query, 10)
-        except Exception:
-            search = []
         if not lyric_cands:
             raise ImportFailure("No synced lyrics found for this song.")
-        primary = SEP_RE.split(clean_title(title))[0].strip().lower()
-        hint_l = hl.lower()
-        def matches_song(r):
-            tr = re.sub(r"\s+", " ", str(r.get("trackName") or "")).strip().lower()
-            return bool(tr) and ((primary and (primary in tr or tr in primary))
-                                 or (hint_l and (hint_l in tr or tr in hint_l)))
-        relevant = [r for r in lyric_cands if matches_song(r)]
-        if relevant:
-            lyric_cands = relevant
-        karaoke = karaoke_candidates(search)
-        timed_lyrics = [r for r in lyric_cands
-                        if isinstance(r.get("duration"), (int, float)) and r["duration"] > 0]
-        best_pair = None
-        for c in karaoke:
-            cd = c.get("duration")
-            if not isinstance(cd, (int, float)) or cd <= 0:
-                continue
-            lyric = pick_lyric(timed_lyrics, cd)
-            if not lyric:
-                continue
-            gap = abs(float(cd) - float(lyric["duration"]))
-            if best_pair is None or gap < best_pair[0]:
-                best_pair = (gap, c, lyric)
-        if best_pair is None or best_pair[0] > 12:
+        pair = find_karaoke_pair(title, hint, lyric_cands)
+        if pair is None:
             raise ImportFailure("Couldn't find a karaoke version that lines up with the lyrics — pick one from the search results, or use the video as-is.")
-        _, chosen, lrc_best = best_pair
+        chosen, lrc_best = pair
         chosen_id = chosen["id"]
         chosen_title = chosen["title"]
         chosen_dur = chosen.get("duration")
+        swapped = True
+    elif classify_kind(title) not in ("karaoke", "instrumental"):
+        pair = find_karaoke_pair(title, hint, lyric_cands)
+        if pair is not None:
+            chosen, lrc_best = pair
+            chosen_id = chosen["id"]
+            chosen_title = chosen["title"]
+            chosen_dur = chosen.get("duration")
+            swapped = True
+        elif lyric_cands:
+            fallback = True
+            note = "No instrumental version matched — added the video you picked."
 
     if lrc_best is None:
         raise ImportFailure("No synced lyrics found for this song.")
@@ -509,7 +537,7 @@ def import_song(video_id, mode, hint):
 
     dest = download_audio(chosen_id, sid)
     actual = probe_dur(str(dest))
-    if mode != "find_karaoke" and not meta_dur and actual > 0 and lyric_cands:
+    if not swapped and mode != "find_karaoke" and not meta_dur and actual > 0 and lyric_cands:
         lrc_best = pick_lyric(lyric_cands, actual)
         lrc_text = lrc_best["syncedLyrics"]
         title_display = title_case_if_flat(lrc_best.get("trackName") or "")
@@ -527,7 +555,7 @@ def import_song(video_id, mode, hint):
     duration = actual if actual > 0 else (chosen_dur or meta_dur or 0.0)
     has_word_sync = bool(lrc_best.get("hasWordSync")) or bool(
         re.search(r"<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>", lrc_text))
-    return {
+    result = {
         "id": sid,
         "title": title_display,
         "artist": artist,
@@ -539,6 +567,14 @@ def import_song(video_id, mode, hint):
         "yt": chosen_title,
         "ytId": chosen_id,
     }
+    if swapped:
+        result["swapped"] = True
+        result["requested"] = requested
+    elif fallback:
+        result["swapped"] = False
+        result["fallback"] = True
+        result["note"] = note
+    return result
 
 
 @app.get("/api/ytsearch")
@@ -577,12 +613,15 @@ def api_import(payload: dict = Body(default=None)):
             return JSONResponse(status_code=e.status, content={"error": e.message})
         except Exception as e:
             return JSONResponse(status_code=422, content={"error": (str(e) or "Import failed")[:240]})
+        extra = {k: song.pop(k) for k in ("swapped", "requested", "fallback", "note") if k in song}
         try:
             save_song(song)
         except Exception:
             return JSONResponse(status_code=422, content={"error": "Couldn't update the song library."})
         out = {k: song.get(k) for k in ("id", "title", "artist", "duration", "hasWordSync", "lrc", "yt", "ytId")}
-        return {"ok": True, "song": out}
+        resp = {"ok": True, "song": out}
+        resp.update(extra)
+        return resp
     finally:
         IMPORT_LOCK.release()
 

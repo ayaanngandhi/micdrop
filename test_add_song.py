@@ -51,6 +51,22 @@ async def main():
                     "channel": "Test Channel",
                     "kind": "other",
                 }]
+            elif q == "swapme":
+                results = [{
+                    "id": "swapvid0001",
+                    "title": "Kesariya (Official Video)",
+                    "duration": 268.0,
+                    "channel": "T-Series",
+                    "kind": "original",
+                }]
+            elif q == "fallback":
+                results = [{
+                    "id": "fallback0001",
+                    "title": "Fallback Song (Official Video)",
+                    "duration": 200.0,
+                    "channel": "Test Channel",
+                    "kind": "original",
+                }]
             else:
                 results = [
                     {
@@ -77,6 +93,38 @@ async def main():
             if body.get("videoId") == "errvid00001":
                 await route.fulfill(status=422, content_type="application/json",
                                     body=json.dumps({"error": "No synced lyrics found for this song."}))
+                return
+            if body.get("videoId") == "swapvid0001":
+                song = {
+                    "id": "kesariya",
+                    "title": "Kesariya",
+                    "artist": "Arijit Singh",
+                    "duration": 268.0,
+                    "hasWordSync": True,
+                    "lrc": "[00:00.00]Kesariya\n[00:04.00]Kesariya re\n[00:08.00]Rang jale\n",
+                    "yt": "Kesariya (Karaoke Version)",
+                    "ytId": "karaoke0001",
+                }
+                await route.fulfill(status=200, content_type="application/json",
+                                    body=json.dumps({"ok": True, "song": song, "swapped": True,
+                                                     "requested": {"id": "swapvid0001",
+                                                                   "title": "Kesariya (Official Video)"}}))
+                return
+            if body.get("videoId") == "fallback0001":
+                song = {
+                    "id": "fallback-song",
+                    "title": "Fallback Song",
+                    "artist": "Test Artist",
+                    "duration": 200.0,
+                    "hasWordSync": False,
+                    "lrc": "[00:00.00]Fallback\n[00:04.00]Song line\n",
+                    "yt": "Fallback Song (Official Video)",
+                    "ytId": "fallback0001",
+                }
+                await route.fulfill(status=200, content_type="application/json",
+                                    body=json.dumps({"ok": True, "song": song, "swapped": False,
+                                                     "fallback": True,
+                                                     "note": "No instrumental version matched — added the video you picked."}))
                 return
             if body.get("mode") == "find_karaoke":
                 song = {
@@ -134,6 +182,36 @@ async def main():
         assert await page.evaluate("() => !document.querySelector('#drawer').classList.contains('open')")
         assert await page.input_value("#ytQuery") == ""
         print("direct import merged song, started it, closed drawer; body:", imports[-1])
+
+        # 1b) direct import swapped to a karaoke version shows the swap status
+        await page.click("#btnSongs")
+        await page.wait_for_selector("#drawer.open", timeout=5000)
+        await page.fill("#ytQuery", "swapme")
+        await page.press("#ytQuery", "Enter")
+        await page.wait_for_selector('#ytResults .yt-item[data-id="swapvid0001"]', timeout=8000)
+        await page.click('#ytResults .yt-item[data-id="swapvid0001"]')
+        await page.wait_for_function(
+            "() => (document.querySelector('#ytStatus')?.textContent || '').includes('karaoke version')",
+            timeout=8000)
+        swap_status = await page.text_content("#ytStatus")
+        assert "Kesariya" in swap_status and "Kesariya (Karaoke Version)" in swap_status, swap_status
+        assert imports[-1] == {"videoId": "swapvid0001", "mode": "direct", "hint": "swapme"}, imports[-1]
+        print("swapped import status:", swap_status)
+
+        # 1c) direct import with fallback shows the note
+        await page.click("#btnSongs")
+        await page.wait_for_selector("#drawer.open", timeout=5000)
+        await page.fill("#ytQuery", "fallback")
+        await page.press("#ytQuery", "Enter")
+        await page.wait_for_selector('#ytResults .yt-item[data-id="fallback0001"]', timeout=8000)
+        await page.click('#ytResults .yt-item[data-id="fallback0001"]')
+        await page.wait_for_function(
+            "() => (document.querySelector('#ytStatus')?.textContent || '').includes('No instrumental version matched')",
+            timeout=8000)
+        fallback_status = await page.text_content("#ytStatus")
+        assert "added the video you picked" in fallback_status, fallback_status
+        assert imports[-1] == {"videoId": "fallback0001", "mode": "direct", "hint": "fallback"}, imports[-1]
+        print("fallback import status:", fallback_status)
 
         # 2) paste a URL -> URL card with two actions -> find karaoke
         await page.click("#btnSongs")

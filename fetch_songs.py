@@ -44,7 +44,9 @@ DISPLAY_ARTIST = {
 BAD_WORDS = ["cover", "reaction", "remix", "mashup", "8d", "slowed", "reverb", "tutorial",
              "guitar", "piano", "ukulele", "flute", "sax", "ringtone", "shorts", "sped up",
              "nightcore", "lofi", "lo-fi", "live at", "concert", "behind the scenes"]
-GOOD_WORDS = ["karaoke", "instrumental", "backing", "minus", "no vocal", "no guide"]
+GOOD_WORDS = ["karaoke", "instrumental", "backing", "minus", "no vocal", "no guide",
+              "karoke", "with out vocal", "without vocal", "no vocals", "vocals removed",
+              "backing track", "minus one", "instrumental version"]
 
 
 def slug(s):

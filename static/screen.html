@@ -1085,11 +1085,20 @@
 
   /* ================= add a song ================= */
   const YT_URL_RE = /(?:youtube\.com\/(?:watch\?|shorts\/)|youtu\.be\/)/i;
-  const YT = { busy: false, timer: null, lastQuery: '' };
+  const YT = { busy: false, timer: null, statusTimer: null, lastQuery: '' };
 
   function ytClearError() { const el = $('#ytError'); el.textContent = ''; el.hidden = true; }
   function ytShowError(msg) { const el = $('#ytError'); el.textContent = msg; el.hidden = false; }
-  function ytSetStatus(msg) { $('#ytStatus').textContent = msg || ''; }
+  function ytSetStatus(msg, holdMs) {
+    if (YT.statusTimer) { clearTimeout(YT.statusTimer); YT.statusTimer = null; }
+    $('#ytStatus').textContent = msg || '';
+    if (holdMs && msg) {
+      YT.statusTimer = setTimeout(() => {
+        $('#ytStatus').textContent = '';
+        YT.statusTimer = null;
+      }, holdMs);
+    }
+  }
   function ytStopTicker() { if (YT.timer) { clearInterval(YT.timer); YT.timer = null; } }
   function ytSetResultsDisabled(disabled) {
     for (const b of document.querySelectorAll('#ytResults button')) b.disabled = disabled;
@@ -1235,7 +1244,14 @@
       const idx = S.songs.findIndex(s => s.id === song.id);
       if (idx >= 0) S.songs[idx] = Object.assign({}, S.songs[idx], song);
       else S.songs.push(song);
+      let statusMsg = '';
+      if (data.swapped) {
+        statusMsg = `Added “${song.title}” — using the karaoke version${song.yt ? ': ' + song.yt : ''}`;
+      } else if (data.fallback) {
+        statusMsg = data.note || 'No instrumental version matched — added the video you picked.';
+      }
       ytResetPanel();
+      if (statusMsg) ytSetStatus(statusMsg, 6000);
       renderLibrary();
       playSong(song);
       closeDrawer();

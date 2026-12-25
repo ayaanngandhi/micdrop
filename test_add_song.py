@@ -31,6 +31,7 @@ async def main():
 
         imports = []
         search_queries = []
+        options_calls = []
 
         async def ytsearch(route):
             q = urllib.parse.parse_qs(urllib.parse.urlparse(route.request.url).query).get("q", [""])[0]
@@ -87,6 +88,80 @@ async def main():
             await route.fulfill(status=200, content_type="application/json",
                                 body=json.dumps({"results": results}))
 
+        async def ytkaraoke_options(route):
+            body = json.loads(route.request.post_data or "{}")
+            options_calls.append(body)
+            vid = body.get("videoId") or ("dQw4w9WgXcQ" if body.get("url") else "")
+            if vid == "errvid00001":
+                await route.fulfill(status=422, content_type="application/json",
+                                    body=json.dumps({"error": "No synced lyrics found for this song."}))
+                return
+            if vid == "swapvid0001":
+                data = {
+                    "ok": True,
+                    "requested": {
+                        "id": "swapvid0001",
+                        "title": "Kesariya (Official Video)",
+                        "duration": 268.0,
+                        "karaoke_like": False,
+                    },
+                    "lyric": {
+                        "title": "Kesariya",
+                        "artist": "Arijit Singh",
+                        "duration": 268.0,
+                        "hasWordSync": True,
+                    },
+                    "options": [
+                        {
+                            "videoId": "karaoke0001",
+                            "title": "Kesariya (Karaoke Version)",
+                            "channel": "Karaoke Nights",
+                            "duration": 268.4,
+                            "gap": 0.4,
+                            "hasWordSync": True,
+                            "score": -5.6,
+                        },
+                        {
+                            "videoId": "tiny0000001",
+                            "title": "Kesariya [Karaoke]",
+                            "channel": "tiny channel",
+                            "duration": 268.0,
+                            "gap": 0.0,
+                            "hasWordSync": True,
+                            "score": 0.0,
+                        },
+                    ],
+                }
+            else:
+                data = {
+                    "ok": True,
+                    "requested": {
+                        "id": vid,
+                        "title": "Kesariya (Official Video)",
+                        "duration": 268.0,
+                        "karaoke_like": False,
+                    },
+                    "lyric": {
+                        "title": "Kesariya",
+                        "artist": "Arijit Singh",
+                        "duration": 268.0,
+                        "hasWordSync": True,
+                    },
+                    "options": [
+                        {
+                            "videoId": "karaoke0001",
+                            "title": "Kesariya (Karaoke Version)",
+                            "channel": "Karaoke Nights",
+                            "duration": 268.4,
+                            "gap": 0.4,
+                            "hasWordSync": True,
+                            "score": -5.6,
+                        },
+                    ],
+                }
+            await route.fulfill(status=200, content_type="application/json",
+                                body=json.dumps(data))
+
         async def ytimport(route):
             body = json.loads(route.request.post_data or "{}")
             imports.append(body)
@@ -126,7 +201,7 @@ async def main():
                                                      "fallback": True,
                                                      "note": "No instrumental version matched — added the video you picked."}))
                 return
-            if body.get("mode") == "find_karaoke":
+            if body.get("mode") in ("find_karaoke", "karaoke"):
                 song = {
                     "id": "kesariya-karaoke",
                     "title": "Kesariya (Karaoke)",
@@ -135,7 +210,7 @@ async def main():
                     "hasWordSync": False,
                     "lrc": "[00:00.00]Kesariya\n[00:04.00]Kesariya re\n[00:08.00]Rang jale\n",
                     "yt": "Kesariya Karaoke",
-                    "ytId": "karaoke0001",
+                    "ytId": body.get("videoId") or "karaoke0001",
                 }
             else:
                 song = {
@@ -148,10 +223,14 @@ async def main():
                     "yt": "Kesariya (Karaoke Version)",
                     "ytId": body.get("videoId") or "dQw4w9WgXcQ",
                 }
+            resp = {"ok": True, "song": song}
+            if body.get("mode") == "karaoke":
+                resp["verified"] = True
             await route.fulfill(status=200, content_type="application/json",
-                                body=json.dumps({"ok": True, "song": song}))
+                                body=json.dumps(resp))
 
         await page.route("**/api/ytsearch**", ytsearch)
+        await page.route("**/api/karaoke-options**", ytkaraoke_options)
         await page.route("**/api/import", ytimport)
 
         await page.goto(BASE + "/screen", wait_until="networkidle")
@@ -163,7 +242,7 @@ async def main():
         await page.wait_for_function("() => document.activeElement && document.activeElement.id === 'ytQuery'")
         print("idle add opens drawer and focuses #ytQuery")
 
-        # 1) search by name -> results -> click imports direct
+        # 1) search by name -> results -> karaoke-kind row imports direct
         await page.fill("#ytQuery", "kesariya")
         await page.press("#ytQuery", "Enter")
         await page.wait_for_selector("#ytResults .yt-item", timeout=8000)
@@ -181,30 +260,62 @@ async def main():
         assert await page.locator('#songList .srow[data-id="kesariya"]').count() == 1
         assert await page.evaluate("() => !document.querySelector('#drawer').classList.contains('open')")
         assert await page.input_value("#ytQuery") == ""
-        print("direct import merged song, started it, closed drawer; body:", imports[-1])
+        print("karaoke row direct import merged song, started it, closed drawer; body:", imports[-1])
 
-        # 1b) direct import swapped to a karaoke version shows the swap status
+        # 2) non-karaoke row click -> options confirmation -> add chosen option
         await page.click("#btnSongs")
         await page.wait_for_selector("#drawer.open", timeout=5000)
         await page.fill("#ytQuery", "swapme")
         await page.press("#ytQuery", "Enter")
         await page.wait_for_selector('#ytResults .yt-item[data-id="swapvid0001"]', timeout=8000)
         await page.click('#ytResults .yt-item[data-id="swapvid0001"]')
+        await page.wait_for_selector("#ytOptions .yt-option", timeout=8000)
+        assert options_calls[-1] == {"videoId": "swapvid0001", "hint": "swapme"}, options_calls[-1]
+        head_txt = await page.locator(".yt-options-head").inner_text()
+        assert "Instrumental for “Kesariya (Official Video)”" in head_txt, head_txt
+        assert "Lyrics: Kesariya · Arijit Singh" in head_txt, head_txt
+        gap_txts = await page.locator("#ytOptions .yt-gap").all_inner_texts()
+        assert gap_txts and "±0.4s" in gap_txts[0], gap_txts
+        opt_txts = await page.locator("#ytOptions .yt-option").all_inner_texts()
+        assert len(opt_txts) == 2, opt_txts
+        assert "Kesariya (Karaoke Version)" in opt_txts[0] and "Karaoke Nights" in opt_txts[0], opt_txts
+        assert "Kesariya [Karaoke]" in opt_txts[1] and "tiny channel" in opt_txts[1], opt_txts
+        assert await page.locator("#ytOptions .yt-item.yt-option").count() == 2
+        assert await page.locator(".yt-use-original").count() == 1
+        print("options shown:", head_txt.replace("\n", " | "), "|", [t.split("\n")[0] for t in opt_txts])
+        await page.screenshot(path=SHOT + "options.png")
+        await page.click('#ytOptions .yt-option[data-id="karaoke0001"]')
+        await page.wait_for_function("() => document.querySelector('#nowTitle')?.textContent === 'Kesariya (Karaoke)'", timeout=8000)
+        assert imports[-1] == {"videoId": "karaoke0001", "mode": "karaoke", "hint": "swapme"}, imports[-1]
+        assert await page.locator('.song-tile[data-id="kesariya-karaoke"]').count() == 1
+        print("karaoke option import body:", imports[-1])
+
+        # 3) download original instead -> direct mode (swap status still shown)
+        await page.click("#btnSongs")
+        await page.wait_for_selector("#drawer.open", timeout=5000)
+        await page.fill("#ytQuery", "swapme")
+        await page.press("#ytQuery", "Enter")
+        await page.wait_for_selector('#ytResults .yt-item[data-id="swapvid0001"]', timeout=8000)
+        await page.click('#ytResults .yt-item[data-id="swapvid0001"]')
+        await page.wait_for_selector(".yt-use-original", timeout=8000)
+        await page.click(".yt-use-original")
         await page.wait_for_function(
             "() => (document.querySelector('#ytStatus')?.textContent || '').includes('karaoke version')",
             timeout=8000)
         swap_status = await page.text_content("#ytStatus")
         assert "Kesariya" in swap_status and "Kesariya (Karaoke Version)" in swap_status, swap_status
         assert imports[-1] == {"videoId": "swapvid0001", "mode": "direct", "hint": "swapme"}, imports[-1]
-        print("swapped import status:", swap_status)
+        print("download-original direct import status:", swap_status)
 
-        # 1c) direct import with fallback shows the note
+        # 4) download original with fallback shows the note
         await page.click("#btnSongs")
         await page.wait_for_selector("#drawer.open", timeout=5000)
         await page.fill("#ytQuery", "fallback")
         await page.press("#ytQuery", "Enter")
         await page.wait_for_selector('#ytResults .yt-item[data-id="fallback0001"]', timeout=8000)
         await page.click('#ytResults .yt-item[data-id="fallback0001"]')
+        await page.wait_for_selector(".yt-use-original", timeout=8000)
+        await page.click(".yt-use-original")
         await page.wait_for_function(
             "() => (document.querySelector('#ytStatus')?.textContent || '').includes('No instrumental version matched')",
             timeout=8000)
@@ -213,7 +324,7 @@ async def main():
         assert imports[-1] == {"videoId": "fallback0001", "mode": "direct", "hint": "fallback"}, imports[-1]
         print("fallback import status:", fallback_status)
 
-        # 2) paste a URL -> URL card with two actions -> find karaoke
+        # 5) paste a URL -> URL card with two actions -> find instrumental shows options
         await page.click("#btnSongs")
         await page.wait_for_selector("#drawer.open", timeout=5000)
         await page.fill("#ytQuery", YT_URL)
@@ -227,12 +338,19 @@ async def main():
         await page.screenshot(path=SHOT + "url.png")
 
         await page.click(".yt-find-karaoke")
+        await page.wait_for_selector("#ytOptions .yt-option", timeout=8000)
+        assert options_calls[-1] == {"url": YT_URL, "hint": YT_URL}, options_calls[-1]
+        assert "Kesariya (Karaoke Version)" in await page.locator("#ytOptions .yt-option").first.inner_text()
+        assert "Instrumental for" in await page.locator(".yt-options-head").inner_text()
+        print("URL flow shows options:", options_calls[-1])
+        await page.screenshot(path=SHOT + "url-options.png")
+        await page.click('#ytOptions .yt-option[data-id="karaoke0001"]')
         await page.wait_for_function("() => document.querySelector('#nowTitle')?.textContent === 'Kesariya (Karaoke)'", timeout=8000)
-        assert imports[-1] == {"url": YT_URL, "mode": "find_karaoke"}, imports[-1]
+        assert imports[-1] == {"videoId": "karaoke0001", "mode": "karaoke", "hint": YT_URL}, imports[-1]
         assert await page.locator('.song-tile[data-id="kesariya-karaoke"]').count() == 1
-        print("find_karaoke import body:", imports[-1], "| now:", await page.text_content("#nowTitle"))
+        print("URL karaoke option import body:", imports[-1])
 
-        # 3) paste URL -> use this video directly
+        # 6) paste URL -> use this video directly
         await page.click("#btnSongs")
         await page.wait_for_selector("#drawer.open", timeout=5000)
         await page.fill("#ytQuery", YT_URL)
@@ -243,7 +361,7 @@ async def main():
         assert imports[-1] == {"url": YT_URL, "mode": "direct"}, imports[-1]
         print("direct URL import body:", imports[-1])
 
-        # 4) API error renders in #ytError and the panel stays usable
+        # 7) API error renders in #ytError and the panel stays usable
         await page.click("#btnSongs")
         await page.wait_for_selector("#drawer.open", timeout=5000)
         await page.fill("#ytQuery", "broken")

@@ -271,6 +271,20 @@
   .yt-action:disabled { opacity: .5; cursor: default; transform: none; }
   .yt-find-karaoke { background: var(--paper); color: var(--ink); border-color: transparent; font-weight: 700; }
   .yt-find-karaoke:hover { background: var(--paper-hi); border-color: transparent; }
+  .yt-options { display: flex; flex-direction: column; margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--hair); }
+  .yt-options:empty { display: none; }
+  .yt-options-head { display: flex; flex-direction: column; gap: 4px; padding: 2px 2px 8px; }
+  .yt-options-title { font: 650 15px/1.2 var(--display); letter-spacing: -.012em; color: var(--cream); text-wrap: pretty; }
+  .yt-options-lyrics { font: 600 11.5px/1.45 var(--ui); color: var(--brass); overflow-wrap: anywhere; }
+  .yt-gap { flex: none; font: 600 11px/1 var(--ui); color: var(--brass); font-variant-numeric: tabular-nums; }
+  .yt-use-original {
+    appearance: none; align-self: flex-start; margin-top: 9px; padding: 2px 0;
+    background: transparent; border: 0; border-bottom: 1px dashed var(--hair-hi);
+    color: var(--cream-soft); font: 600 11.5px/1.35 var(--ui); cursor: pointer;
+    transition: color .16s ease, border-color .16s ease, opacity .16s ease;
+  }
+  .yt-use-original:hover { color: var(--cream); border-color: var(--cream-soft); }
+  .yt-use-original:disabled { opacity: .5; cursor: default; }
 
   .dsearch {
     width: 100%; height: 42px; background: rgba(247, 236, 216, .045); border: 1px solid var(--hair);
@@ -513,6 +527,7 @@
         <div id="ytStatus" class="yt-status" aria-live="polite"></div>
         <div id="ytError" class="yt-error" role="alert" hidden></div>
         <div id="ytResults" class="yt-results"></div>
+        <div id="ytOptions" class="yt-options"></div>
       </div>
       <input class="dsearch" id="dSearch" type="search" placeholder="Search songs…" autocomplete="off" aria-label="Search songs in the drawer">
       <div id="songList"></div>
@@ -1101,7 +1116,7 @@
   }
   function ytStopTicker() { if (YT.timer) { clearInterval(YT.timer); YT.timer = null; } }
   function ytSetResultsDisabled(disabled) {
-    for (const b of document.querySelectorAll('#ytResults button')) b.disabled = disabled;
+    for (const b of document.querySelectorAll('#ytResults button, #ytOptions button')) b.disabled = disabled;
   }
   function ytBegin(messages) {
     YT.busy = true;
@@ -1129,6 +1144,7 @@
     ytEnd();
     $('#ytQuery').value = '';
     $('#ytResults').innerHTML = '';
+    $('#ytOptions').innerHTML = '';
     ytClearError();
   }
   function ytKindEl(kind) {
@@ -1167,9 +1183,9 @@
         const findBtn = document.createElement('button');
         findBtn.type = 'button'; findBtn.className = 'yt-action yt-find-karaoke';
         findBtn.textContent = 'Find instrumental + lyrics';
-        findBtn.addEventListener('click', () => ytImport(
-          { url: YT.lastQuery, mode: 'find_karaoke' },
-          ['Finding the instrumental…', 'Downloading and syncing lyrics…']));
+        findBtn.addEventListener('click', () => ytFetchOptions(
+          { url: YT.lastQuery, hint: YT.lastQuery || '' }, YT.lastQuery || '',
+          { url: YT.lastQuery, mode: 'direct' }));
         const useBtn = document.createElement('button');
         useBtn.type = 'button'; useBtn.className = 'yt-action yt-use-direct';
         useBtn.textContent = 'Use this video';
@@ -1189,11 +1205,103 @@
         meta.appendChild(addEl);
         btn.append(t, meta);
         const hint = YT.lastQuery;
-        btn.addEventListener('click', () => ytImport(
-          { videoId: id, mode: 'direct', hint },
-          ['Downloading and syncing lyrics…', 'Fetching the audio and lyrics…']));
+        const kind = String(item.kind || '');
+        btn.addEventListener('click', () => {
+          if (kind === 'karaoke' || kind === 'instrumental') {
+            ytImport(
+              { videoId: id, mode: 'direct', hint },
+              ['Downloading and syncing lyrics…', 'Fetching the audio and lyrics…']);
+          } else {
+            ytFetchOptions({ videoId: id, hint }, hint,
+              { videoId: id, mode: 'direct', hint });
+          }
+        });
         wrap.appendChild(btn);
       }
+    }
+  }
+  function ytFmtGap(g) {
+    const n = Number(g);
+    if (!isFinite(n)) return '0';
+    return Math.abs(n - Math.round(n)) < 0.05 ? String(Math.round(n)) : n.toFixed(1);
+  }
+  function ytRenderOptions(data, hint, directBody) {
+    const wrap = $('#ytOptions');
+    wrap.innerHTML = '';
+    const requested = data.requested || {};
+    const lyric = data.lyric || {};
+    const options = Array.isArray(data.options) ? data.options : [];
+    const head = document.createElement('div'); head.className = 'yt-options-head';
+    const titleEl = document.createElement('div'); titleEl.className = 'yt-options-title';
+    titleEl.textContent = `Instrumental for “${String(requested.title || 'this song')}”`;
+    const lyricEl = document.createElement('div'); lyricEl.className = 'yt-options-lyrics';
+    const lyricArtist = String(lyric.artist || '').trim();
+    lyricEl.textContent = `Lyrics: ${String(lyric.title || 'Unknown')}`
+      + (lyricArtist ? ` · ${lyricArtist}` : '');
+    head.append(titleEl, lyricEl);
+    wrap.appendChild(head);
+    for (const opt of options) {
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'yt-item yt-option';
+      btn.dataset.id = String(opt.videoId || '');
+      const t = document.createElement('span'); t.className = 'yt-title';
+      t.textContent = String(opt.title || 'Untitled video');
+      const optTitle = String(opt.title || '').toLowerCase();
+      const kind = optTitle.includes('karaoke') ? 'karaoke' : 'instrumental';
+      const meta = ytMetaEl({ channel: opt.channel, duration: opt.duration, kind });
+      if (opt.gap != null && isFinite(Number(opt.gap))) {
+        const gapEl = document.createElement('span'); gapEl.className = 'yt-gap';
+        gapEl.title = 'Duration match with the synced lyrics';
+        gapEl.textContent = `±${ytFmtGap(Number(opt.gap))}s`;
+        meta.appendChild(gapEl);
+      }
+      const addEl = document.createElement('span'); addEl.className = 'yt-add'; addEl.textContent = 'Add';
+      meta.appendChild(addEl);
+      btn.append(t, meta);
+      btn.addEventListener('click', () => ytImport(
+        { videoId: opt.videoId, mode: 'karaoke', hint: hint || '' },
+        ['Downloading the instrumental…', 'Fetching the audio and lyrics…']));
+      wrap.appendChild(btn);
+    }
+    const orig = document.createElement('button');
+    orig.type = 'button'; orig.className = 'yt-action yt-use-original';
+    orig.textContent = 'Download the video I picked instead (vocal version)';
+    const fallbackDirect = directBody || { videoId: requested.id, mode: 'direct', hint: hint || '' };
+    orig.addEventListener('click', () => ytImport(
+      fallbackDirect, ['Downloading and syncing lyrics…', 'Fetching the audio and lyrics…']));
+    wrap.appendChild(orig);
+    try { wrap.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {}
+  }
+  async function ytFetchOptions(body, hint, directBody) {
+    if (YT.busy) return;
+    ytBegin(['Finding the instrumental…', 'Comparing karaoke versions…']);
+    try {
+      const r = await fetch('/api/karaoke-options', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      let data = null;
+      try { data = await r.json(); } catch (e) {}
+      if (!data) throw new Error('Couldn’t find karaoke options — try again.');
+      if (!r.ok || !data.ok) throw new Error(data.error || 'Couldn’t find karaoke options — try again.');
+      const options = Array.isArray(data.options) ? data.options : [];
+      ytEnd();
+      if (!options.length) {
+        const req = data.requested || {};
+        if (req.karaoke_like && req.id) {
+          await ytImport(
+            { videoId: req.id, mode: 'direct', hint: hint || '' },
+            ['Downloading and syncing lyrics…', 'Fetching the audio and lyrics…']);
+        } else {
+          ytShowError('No karaoke version matched — try the video you picked instead.');
+        }
+        return;
+      }
+      ytRenderOptions(data, hint, directBody);
+    } catch (err) {
+      ytEnd();
+      ytShowError(err && err.message ? err.message : 'Couldn’t find karaoke options — try again.');
     }
   }
   async function ytSearch() {
@@ -1201,6 +1309,7 @@
     const value = $('#ytQuery').value.trim();
     ytClearError();
     $('#ytResults').innerHTML = '';
+    $('#ytOptions').innerHTML = '';
     if (!value) {
       ytSetStatus('Type a song name or paste a YouTube link.');
       return;

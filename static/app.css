@@ -172,7 +172,8 @@ input[type="range"]:focus-visible { outline: 2px solid var(--brass); outline-off
     transition-duration: .01ms !important;
     scroll-behavior: auto !important;
   }
-  .avatar, .chip, .song-tile, .round-btn, .icon-btn, .hm-card, .hm-orb { transform: none !important; }
+  .avatar, .chip, .song-tile, .round-btn, .icon-btn, .hm-card, .hm-orb,
+  .yt-search-btn, .yt-action, .yt-item { transform: none !important; }
 }
 @media (prefers-reduced-transparency: reduce) {
   .pass { box-shadow: 0 2px 0 rgba(0, 0, 0, .35); }

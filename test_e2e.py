@@ -57,6 +57,22 @@ async def main():
 
         # start a song
         await screen.locator(".song-tile").first.click()
+        await screen.wait_for_function(
+            "() => { const a = document.querySelector('#audio'); return a && a.readyState >= 1 && a.duration; }", timeout=15000)
+        # seek just past the first lyric timestamp (intro lengths vary by song)
+        first_line = await screen.evaluate(
+            r"""async () => {
+              const songs = await (await fetch('/api/songs')).json();
+              const title = document.querySelector('#nowTitle').textContent;
+              const s = songs.find(x => x.title === title) || songs[0];
+              const m = /\[(\d+):(\d+(?:\.\d+)?)\]/.exec(s.lrc || '');
+              return m ? parseInt(m[1], 10) * 60 + parseFloat(m[2]) : 0;
+            }"""
+        )
+        await screen.evaluate(
+            "(t) => { const a = document.querySelector('#audio'); a.currentTime = Math.max(0, Math.min(t + 0.6, (a.duration || 600) - 5)); }",
+            first_line,
+        )
         await screen.wait_for_selector(".line.now", timeout=10000)
         await screen.wait_for_timeout(2500)
         info = await screen.evaluate("""() => {

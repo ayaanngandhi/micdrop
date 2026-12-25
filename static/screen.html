@@ -26,7 +26,9 @@
   .idle-left { display: flex; flex-direction: column; min-height: 0; }
   .idle-left h1 { font: 600 clamp(38px, 4.4vw, 62px)/0.98 var(--display); letter-spacing: -.034em; margin: 4px 0 12px; text-wrap: balance; }
   .idle-left .sub { font-size: 15.5px; line-height: 1.55; color: var(--cream-soft); max-width: 52ch; margin: 0 0 22px; text-wrap: pretty; }
-  .search { position: relative; max-width: 540px; margin-bottom: 10px; }
+  .search-row { display: flex; align-items: center; gap: 10px; max-width: 680px; margin-bottom: 10px; }
+  .search { position: relative; flex: 1; min-width: 0; max-width: 540px; margin-bottom: 10px; }
+  .search-row .search { margin-bottom: 0; }
   .search svg { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; fill: none; stroke: var(--dim); stroke-width: 1.9; stroke-linecap: round; pointer-events: none; }
   .search input {
     width: 100%; height: 46px; background: rgba(247, 236, 216, .045); border: 1px solid var(--hair);
@@ -36,6 +38,9 @@
   .search input::placeholder { color: var(--dim); }
   .search input:hover { border-color: var(--hair-hi); }
   .search input:focus { border-color: var(--brass); background: rgba(247, 236, 216, .065); }
+  .chip.add-idle { height: 46px; border-radius: 12px; padding: 0 16px; border-color: rgba(233, 181, 101, .38); color: var(--brass); flex: none; }
+  .chip.add-idle:hover { background: rgba(233, 181, 101, .1); border-color: var(--brass); }
+  .chip.add-idle svg { width: 15px; height: 15px; }
 
   .song-grid {
     margin-top: 6px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px;
@@ -185,6 +190,88 @@
   .tab { display: none; }
   .tab.active { display: block; }
 
+  /* ---------- add a song: request slip ---------- */
+  .add-song {
+    position: relative; margin: 0 0 16px; padding: 12px;
+    border: 1px solid var(--hair); border-radius: 14px;
+    background: rgba(247, 236, 216, .035);
+  }
+  .add-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px 9px; margin-bottom: 10px; border-bottom: 1px dashed var(--hair); }
+  .add-head h2 { font: 650 19px/1.05 var(--display); letter-spacing: -.022em; margin: 0; color: var(--cream); }
+  .add-stamp {
+    flex: none; font: 700 10.5px/1 var(--ui); color: var(--brass);
+    border: 1.5px solid currentColor; border-radius: 6px; padding: 4px 6px;
+    transform: rotate(-2.5deg); white-space: nowrap;
+  }
+  .yt-search { display: flex; align-items: center; gap: 8px; }
+  .yt-field { position: relative; flex: 1; min-width: 0; }
+  .yt-field svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; fill: none; stroke: var(--dim); stroke-width: 1.9; stroke-linecap: round; pointer-events: none; }
+  .yt-field input {
+    width: 100%; height: 40px; background: rgba(247, 236, 216, .045); border: 1px solid var(--hair);
+    border-radius: 10px; padding: 0 12px 0 35px; font-size: 13.5px; color: var(--cream);
+    transition: border-color .16s ease, background-color .16s ease;
+  }
+  .yt-field input::placeholder { color: var(--dim); }
+  .yt-field input:hover { border-color: var(--hair-hi); }
+  .yt-field input:focus { border-color: var(--brass); background: rgba(247, 236, 216, .065); }
+  .yt-search-btn {
+    flex: none; height: 40px; padding: 0 15px; border-radius: 10px; border: 1px solid transparent;
+    background: var(--paper); color: var(--ink); font: 700 13px/1 var(--ui); cursor: pointer;
+    transition: background-color .16s ease, transform .1s ease, opacity .16s ease;
+  }
+  .yt-search-btn:hover { background: var(--paper-hi); }
+  .yt-search-btn:active { transform: scale(.96); }
+  .yt-search-btn:disabled { opacity: .55; cursor: default; transform: none; }
+  .yt-status { min-height: 18px; margin: 7px 2px 0; font: 600 12px/1.4 var(--ui); color: var(--brass); }
+  .yt-status:empty { margin-top: 0; }
+  .yt-error {
+    margin-top: 8px; padding: 9px 10px; border: 1px solid rgba(255, 90, 63, .42);
+    border-radius: 10px; background: rgba(255, 90, 63, .11);
+    color: #ffd0c5; font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere;
+  }
+  .yt-error[hidden] { display: none; }
+  .yt-results { display: flex; flex-direction: column; margin-top: 4px; }
+  .yt-results:empty { margin-top: 0; }
+  .yt-item {
+    appearance: none; width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 5px;
+    padding: 10px 8px; background: transparent; border: 0; border-bottom: 1px solid var(--hair);
+    border-radius: 0; color: var(--cream); text-align: left; cursor: pointer;
+    transition: background-color .16s ease;
+  }
+  button.yt-item:hover { background: rgba(247, 236, 216, .055); }
+  button.yt-item:active { background: rgba(247, 236, 216, .09); }
+  .yt-item:disabled { opacity: .5; cursor: default; }
+  .yt-title { font: 600 15px/1.22 var(--display); letter-spacing: -.012em; color: var(--cream); text-wrap: pretty; }
+  .yt-meta { display: flex; align-items: center; gap: 8px; min-width: 0; font: 600 11.5px/1 var(--ui); color: var(--dim); font-variant-numeric: tabular-nums; }
+  .yt-channel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cream-soft); }
+  .yt-dur { flex: none; }
+  .yt-kind {
+    flex: none; font: 700 10.5px/1 var(--ui); padding: 3px 6px; border-radius: 999px;
+    border: 1px solid var(--hair); color: var(--cream-soft); background: transparent;
+  }
+  .yt-kind.k-karaoke { color: #ffb3a3; border-color: rgba(255, 90, 63, .5); background: rgba(255, 90, 63, .12); }
+  .yt-kind.k-instrumental { color: var(--brass); border-color: rgba(233, 181, 101, .48); background: rgba(233, 181, 101, .1); }
+  .yt-kind.k-original { color: var(--cream-soft); border-color: var(--hair-hi); }
+  .yt-kind.k-other { color: var(--cream-soft); border-color: var(--hair); }
+  .yt-add { margin-left: auto; flex: none; font: 700 10.5px/1 var(--ui); letter-spacing: .02em; color: var(--dim); border: 1px solid var(--hair); border-radius: 999px; padding: 3px 8px; transition: color .16s ease, border-color .16s ease, background-color .16s ease; }
+  button.yt-item:hover .yt-add, button.yt-item:focus-visible .yt-add { color: var(--cream); border-color: rgba(247, 236, 216, .32); background: rgba(247, 236, 216, .08); }
+  .yt-item.yt-url-card {
+    cursor: default; gap: 7px; padding: 11px 11px 12px; margin-top: 4px;
+    border: 1px solid var(--hair); border-radius: 12px; background: rgba(247, 236, 216, .045);
+  }
+  .yt-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 2px; }
+  .yt-action {
+    appearance: none; min-height: 34px; padding: 7px 12px; border-radius: 999px;
+    border: 1px solid var(--hair-hi); background: transparent; color: var(--cream);
+    font: 650 12px/1.2 var(--ui); cursor: pointer; text-align: center;
+    transition: background-color .16s ease, border-color .16s ease, transform .1s ease, opacity .16s ease;
+  }
+  .yt-action:hover { background: var(--card-hi); border-color: var(--cream-soft); }
+  .yt-action:active { transform: scale(.96); }
+  .yt-action:disabled { opacity: .5; cursor: default; transform: none; }
+  .yt-find-karaoke { background: var(--paper); color: var(--ink); border-color: transparent; font-weight: 700; }
+  .yt-find-karaoke:hover { background: var(--paper-hi); border-color: transparent; }
+
   .dsearch {
     width: 100%; height: 42px; background: rgba(247, 236, 216, .045); border: 1px solid var(--hair);
     border-radius: 11px; padding: 0 14px; font-size: 14px; color: var(--cream); margin: 0 0 8px;
@@ -287,6 +374,11 @@
     .ctl-row { flex-wrap: wrap; row-gap: 8px; }
     .vol-ctl input { width: 84px; }
   }
+  @media (max-width: 560px) {
+    .search-row { flex-wrap: wrap; }
+    .search-row .search { flex-basis: 100%; max-width: none; }
+    .chip.add-idle { height: 40px; }
+  }
 </style>
 </head>
 <body class="screen">
@@ -327,9 +419,15 @@
     <div class="idle-left">
       <h1>What are we singing?</h1>
       <p class="sub">Pick a track and the room becomes the band. Lyrics roll up on this screen; every phone becomes a microphone mixed straight through these speakers.</p>
-      <div class="search">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
-        <input id="songSearch" type="search" placeholder="Search songs or artists…" autocomplete="off" aria-label="Search songs">
+      <div class="search-row">
+        <div class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+          <input id="songSearch" type="search" placeholder="Search songs or artists…" autocomplete="off" aria-label="Search songs">
+        </div>
+        <button class="chip add-idle" id="btnIdleAdd" type="button" title="Search YouTube or paste a link">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>Add from YouTube</span>
+        </button>
       </div>
       <div class="song-grid" id="songGrid"></div>
     </div>
@@ -400,6 +498,22 @@
   </div>
   <div class="drawer-body">
     <div class="tab active" id="tab-songs">
+      <div class="add-song" id="addSong" aria-labelledby="addSongTitle">
+        <div class="add-head">
+          <h2 id="addSongTitle">Add a song</h2>
+          <span class="add-stamp" aria-hidden="true">YouTube</span>
+        </div>
+        <div class="yt-search">
+          <div class="yt-field">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+            <input id="ytQuery" type="search" placeholder="Song name or YouTube link" autocomplete="off" enterkeyhint="search" aria-label="Search YouTube or paste a YouTube link">
+          </div>
+          <button type="button" class="yt-search-btn" id="ytSearchBtn">Search</button>
+        </div>
+        <div id="ytStatus" class="yt-status" aria-live="polite"></div>
+        <div id="ytError" class="yt-error" role="alert" hidden></div>
+        <div id="ytResults" class="yt-results"></div>
+      </div>
       <input class="dsearch" id="dSearch" type="search" placeholder="Search songs…" autocomplete="off" aria-label="Search songs in the drawer">
       <div id="songList"></div>
     </div>
@@ -969,6 +1083,168 @@
     syncEmpty($('#songList'), 'No songs match that search.');
   }
 
+  /* ================= add a song ================= */
+  const YT_URL_RE = /(?:youtube\.com\/(?:watch\?|shorts\/)|youtu\.be\/)/i;
+  const YT = { busy: false, timer: null, lastQuery: '' };
+
+  function ytClearError() { const el = $('#ytError'); el.textContent = ''; el.hidden = true; }
+  function ytShowError(msg) { const el = $('#ytError'); el.textContent = msg; el.hidden = false; }
+  function ytSetStatus(msg) { $('#ytStatus').textContent = msg || ''; }
+  function ytStopTicker() { if (YT.timer) { clearInterval(YT.timer); YT.timer = null; } }
+  function ytSetResultsDisabled(disabled) {
+    for (const b of document.querySelectorAll('#ytResults button')) b.disabled = disabled;
+  }
+  function ytBegin(messages) {
+    YT.busy = true;
+    $('#ytSearchBtn').disabled = true;
+    ytSetResultsDisabled(true);
+    ytClearError();
+    ytStopTicker();
+    let i = 0;
+    ytSetStatus(messages[0]);
+    if (messages.length > 1) {
+      YT.timer = setInterval(() => {
+        i = (i + 1) % messages.length;
+        ytSetStatus(messages[i]);
+      }, 3200);
+    }
+  }
+  function ytEnd() {
+    YT.busy = false;
+    ytStopTicker();
+    $('#ytSearchBtn').disabled = false;
+    ytSetResultsDisabled(false);
+    ytSetStatus('');
+  }
+  function ytResetPanel() {
+    ytEnd();
+    $('#ytQuery').value = '';
+    $('#ytResults').innerHTML = '';
+    ytClearError();
+  }
+  function ytKindEl(kind) {
+    const k = ['karaoke', 'instrumental', 'original'].includes(kind) ? kind : 'other';
+    const el = document.createElement('span');
+    el.className = 'yt-kind k-' + k;
+    el.textContent = { karaoke: 'Karaoke', instrumental: 'Instrumental', original: 'Original', other: 'Other' }[k];
+    return el;
+  }
+  function ytMetaEl(item) {
+    const meta = document.createElement('div'); meta.className = 'yt-meta';
+    const ch = String(item.channel || '').trim();
+    if (ch) {
+      const c = document.createElement('span'); c.className = 'yt-channel'; c.textContent = ch;
+      meta.appendChild(c);
+    }
+    const d = document.createElement('span'); d.className = 'yt-dur';
+    d.textContent = item.duration != null && isFinite(item.duration) ? fmt(item.duration) : '—';
+    meta.appendChild(d);
+    meta.appendChild(ytKindEl(item.kind));
+    return meta;
+  }
+  function ytRenderResults(results, isUrl) {
+    const wrap = $('#ytResults');
+    wrap.innerHTML = '';
+    for (const item of results) {
+      const id = String(item.id || '');
+      const title = String(item.title || 'Untitled video');
+      if (isUrl) {
+        const card = document.createElement('div');
+        card.className = 'yt-item yt-url-card';
+        card.dataset.id = id;
+        const t = document.createElement('span'); t.className = 'yt-title'; t.textContent = title;
+        card.append(t, ytMetaEl(item));
+        const actions = document.createElement('div'); actions.className = 'yt-actions';
+        const findBtn = document.createElement('button');
+        findBtn.type = 'button'; findBtn.className = 'yt-action yt-find-karaoke';
+        findBtn.textContent = 'Find instrumental + lyrics';
+        findBtn.addEventListener('click', () => ytImport(
+          { url: YT.lastQuery, mode: 'find_karaoke' },
+          ['Finding the instrumental…', 'Downloading and syncing lyrics…']));
+        const useBtn = document.createElement('button');
+        useBtn.type = 'button'; useBtn.className = 'yt-action yt-use-direct';
+        useBtn.textContent = 'Use this video';
+        useBtn.title = 'Download this video as-is';
+        useBtn.addEventListener('click', () => ytImport(
+          { url: YT.lastQuery, mode: 'direct' },
+          ['Downloading and syncing lyrics…', 'Fetching the audio and lyrics…']));
+        actions.append(findBtn, useBtn);
+        card.appendChild(actions);
+        wrap.appendChild(card);
+      } else {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'yt-item'; btn.dataset.id = id;
+        const t = document.createElement('span'); t.className = 'yt-title'; t.textContent = title;
+        const meta = ytMetaEl(item);
+        const addEl = document.createElement('span'); addEl.className = 'yt-add'; addEl.textContent = 'Add';
+        meta.appendChild(addEl);
+        btn.append(t, meta);
+        const hint = YT.lastQuery;
+        btn.addEventListener('click', () => ytImport(
+          { videoId: id, mode: 'direct', hint },
+          ['Downloading and syncing lyrics…', 'Fetching the audio and lyrics…']));
+        wrap.appendChild(btn);
+      }
+    }
+  }
+  async function ytSearch() {
+    if (YT.busy) return;
+    const value = $('#ytQuery').value.trim();
+    ytClearError();
+    $('#ytResults').innerHTML = '';
+    if (!value) {
+      ytSetStatus('Type a song name or paste a YouTube link.');
+      return;
+    }
+    YT.lastQuery = value;
+    const isUrl = YT_URL_RE.test(value);
+    ytBegin(['Searching YouTube…']);
+    try {
+      const r = await fetch('/api/ytsearch?q=' + encodeURIComponent(value));
+      let data = null;
+      try { data = await r.json(); } catch (e) {}
+      if (!data) throw new Error('Search failed — try again.');
+      if (!r.ok || data.error) throw new Error(data.error || 'Search failed — try again.');
+      const results = Array.isArray(data.results) ? data.results : [];
+      ytEnd();
+      if (!results.length) {
+        ytSetStatus('No results found — try a different search.');
+        return;
+      }
+      ytRenderResults(results, isUrl);
+    } catch (err) {
+      ytEnd();
+      ytShowError(err && err.message ? err.message : 'Search failed — try again.');
+    }
+  }
+  async function ytImport(body, messages) {
+    if (YT.busy) return;
+    ytBegin(messages);
+    try {
+      const r = await fetch('/api/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      let data = null;
+      try { data = await r.json(); } catch (e) {}
+      if (!data) throw new Error('Import failed — try again.');
+      if (!r.ok || !data.ok) throw new Error(data.error || 'Import failed — try again.');
+      const song = data.song;
+      if (!song || !song.id) throw new Error('Import returned no song.');
+      const idx = S.songs.findIndex(s => s.id === song.id);
+      if (idx >= 0) S.songs[idx] = Object.assign({}, S.songs[idx], song);
+      else S.songs.push(song);
+      ytResetPanel();
+      renderLibrary();
+      playSong(song);
+      closeDrawer();
+    } catch (err) {
+      ytEnd();
+      ytShowError(err && err.message ? err.message : 'Import failed — try again.');
+    }
+  }
+
   /* ================= drawer ================= */
   function openDrawer(tab) {
     if (tab) selectTab(tab);
@@ -1056,6 +1332,16 @@
   function wire() {
     $('#btnSongs').addEventListener('click', () => openDrawer('songs'));
     $('#btnInvite').addEventListener('click', () => openDrawer('invite'));
+    $('#btnIdleAdd').addEventListener('click', () => {
+      openDrawer('songs');
+      const body = $('.drawer-body');
+      if (body) body.scrollTop = 0;
+      requestAnimationFrame(() => { const q = $('#ytQuery'); if (q) q.focus(); });
+    });
+    $('#ytSearchBtn').addEventListener('click', ytSearch);
+    $('#ytQuery').addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); ytSearch(); }
+    });
     $('#btnHailMary').addEventListener('click', () => { if (S.hailMary) exitHailMary(); else enterHailMary(); });
     $('#hmBack').addEventListener('click', exitHailMary);
     $('#micPills').addEventListener('click', () => openDrawer('mics'));

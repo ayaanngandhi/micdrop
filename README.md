@@ -52,6 +52,13 @@ python3 test_e2e.py               # headless end-to-end check
 
 Song list lives in `SONGS` at the top of `fetch_songs.py` (title, search artist, duration hint); display artist names go through `DISPLAY_ARTIST` because the lyric database returns inconsistent artist strings.
 
+## Adding a song from YouTube
+
+The Songs tab in the stage drawer has an **Add a song** panel (also reachable with **Add from YouTube** beside the idle song search). Search by name or paste a YouTube link, then pick a result to import. Pasting a link shows the linked video with two actions: **Find instrumental + lyrics** searches for a duration-matched karaoke/instrumental version, and **Use this video** imports the linked video as-is. On success the song is added to `songs.json` + `media/` and starts playing immediately.
+
+- `GET /api/ytsearch?q=<song name or YouTube URL>` — up to 12 results `{ id, title, duration, channel, kind }` (`kind`: `karaoke`, `instrumental`, `original`, `other`), or `{ results: [], error }` on failure. Uses `yt-dlp` (no shell) with a 75 s timeout.
+- `POST /api/import` — body `{ videoId?, url?, mode?: "direct" | "find_karaoke", hint? }`; returns `{ ok: true, song }` with the same song shape as `/api/songs` plus `ytId`, or HTTP 4xx `{ error }`. Finds synced lyrics on LRCLIB, downloads the mp3 with `yt-dlp`, probes its duration with `ffprobe`, and atomically updates `songs.json` under a lock (a second concurrent import returns 409).
+
 ## WebSocket protocol
 
 - `/ws?role=screen|mic&cid=<id>&name=<name>&rate=<sampleRate>`

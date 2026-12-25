@@ -4,23 +4,33 @@ import asyncio
 import io
 import json
 import os
+import re
+import subprocess
+import threading
 import time
 import urllib.parse
+import urllib.request
 import uuid
 from pathlib import Path
 
 import qrcode
 import qrcode.image.svg
 import uvicorn
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import Body, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+
+from fetch_songs import BAD_WORDS, GOOD_WORDS, UA, probe_dur, slug
 
 BASE = Path(__file__).resolve().parent
 MEDIA = BASE / "media"
 STATIC = BASE / "static"
 CONFIG = BASE / "config.json"
+SONGS_PATH = BASE / "songs.json"
 PORT = int(os.environ.get("KARAOKE_PORT", "8700"))
+
+SONGS_LOCK = threading.Lock()
+IMPORT_LOCK = threading.Lock()
 
 app = FastAPI()
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -55,6 +65,526 @@ def api_songs():
         out.append({k: s.get(k) for k in ("id", "title", "artist", "duration", "hasWordSync", "lrc", "yt")})
     out.sort(key=lambda s: s["title"].lower())
     return out
+
+
+YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+YT_URL_RE = re.compile(r"(?:youtube\.com/(?:watch\?|shorts/)|youtu\.be/)", re.I)
+BRACKET_RE = re.compile(r"[\(\[\{][^\)\]\}]*[\)\]\}]")
+NOISE_TOKEN_RE = re.compile(
+    r"\b(?:hd|4k|8k|1080p|720p|480p|hq|remaster(?:ed)?(?:\s+\d{4})?|"
+    r"official\s+(?:music\s+)?(?:video|audio)|official\s+lyric(?:s|(?:\s+video)?)|"
+    r"music\s+video|lyric\s+video|with\s+lyrics)\b", re.I)
+SEP_RE = re.compile(r"\s*(?:\||–|—| - )\s*")
+BAD_WORDS_EXTRA = list(dict.fromkeys(BAD_WORDS + ["live-at", "sped-up", "concert"]))
+
+
+class ImportFailure(Exception):
+    def __init__(self, message, status=422):
+        super().__init__(message)
+        self.message = message
+        self.status = status
+
+
+def extract_video_id(text):
+    s = str(text or "").strip()
+    if not s:
+        return None
+    if YT_ID_RE.match(s):
+        return s
+    if not re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://", s):
+        if YT_URL_RE.search(s) or "youtube.com" in s.lower() or "youtu.be" in s.lower():
+            s = "https://" + s
+        else:
+            return None
+    try:
+        u = urllib.parse.urlparse(s)
+    except Exception:
+        return None
+    host = (u.hostname or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    if host == "youtu.be":
+        part = u.path.strip("/").split("/")[0] if u.path.strip("/") else ""
+        return part if YT_ID_RE.match(part) else None
+    if host == "youtube.com" or host.endswith(".youtube.com") or host.endswith("youtube-nocookie.com"):
+        if u.path == "/watch":
+            v = urllib.parse.parse_qs(u.query).get("v")
+            if v and YT_ID_RE.match(v[0]):
+                return v[0]
+        parts = [p for p in u.path.split("/") if p]
+        if len(parts) >= 2 and parts[0] in ("shorts", "embed", "live", "v") and YT_ID_RE.match(parts[1]):
+            return parts[1]
+    return None
+
+
+def classify_kind(title):
+    t = str(title or "").lower()
+    if "karaoke" in t:
+        return "karaoke"
+    if any(w in t for w in ("instrumental", "backing", "minus", "no vocal", "no guide")):
+        return "instrumental"
+    if any(w in t for w in ("official video", "official audio", "official music video", "lyrics", "lyric video")):
+        return "original"
+    return "other"
+
+
+def _num_or_none(v):
+    try:
+        f = float(v)
+        return f if f > 0 else None
+    except Exception:
+        return None
+
+
+def _cmd_err(p):
+    lines = (p.stderr or p.stdout or "").strip().splitlines()
+    return (lines[-1] if lines else "yt-dlp failed")[:240]
+
+
+def _run_cmd(cmd, timeout):
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+
+
+def yt_search_results(raw_q, limit=12):
+    q = str(raw_q or "").strip()
+    if not q:
+        return []
+    vid = extract_video_id(q)
+    if vid:
+        cmd = ["yt-dlp", "--no-update", "--no-warnings", "--skip-download", "--no-playlist",
+               "--print", "%(id)s\t%(title)s\t%(duration)s\t%(channel)s",
+               f"https://www.youtube.com/watch?v={vid}"]
+    else:
+        cmd = ["yt-dlp", "--flat-playlist", "--no-update", "--no-warnings",
+               "--print", "%(id)s\t%(title)s\t%(duration)s\t%(channel)s",
+               f"ytsearch{limit}:{q}"]
+    p = _run_cmd(cmd, 75)
+    if p.returncode != 0 and not (p.stdout or "").strip():
+        raise RuntimeError(_cmd_err(p))
+    out = []
+    for line in (p.stdout or "").splitlines():
+        parts = line.split("\t")
+        if len(parts) < 4:
+            continue
+        vid_out, title, dur, channel = parts[0].strip(), parts[1].strip(), parts[2], "\t".join(parts[3:]).strip()
+        if not vid_out or not YT_ID_RE.match(vid_out):
+            continue
+        if channel in ("NA", "None"):
+            channel = ""
+        title = title or "Untitled"
+        out.append({
+            "id": vid_out,
+            "title": title,
+            "duration": _num_or_none(dur),
+            "channel": channel,
+            "kind": classify_kind(title),
+        })
+        if len(out) >= limit:
+            break
+    if not out and p.returncode != 0:
+        raise RuntimeError(_cmd_err(p))
+    return out
+
+
+def yt_video_meta(video_id):
+    url = f"https://www.youtube.com/watch?v={video_id}"
+    cmd = ["yt-dlp", "--no-update", "--no-warnings", "--skip-download", "--no-playlist",
+           "--print", "%(title)s\t%(duration)s\t%(id)s", url]
+    p = _run_cmd(cmd, 75)
+    if p.returncode != 0 and not (p.stdout or "").strip():
+        raise RuntimeError(_cmd_err(p))
+    lines = [ln for ln in (p.stdout or "").splitlines() if ln.strip()]
+    if not lines:
+        raise RuntimeError(_cmd_err(p))
+    parts = lines[-1].split("\t")
+    if len(parts) < 3:
+        raise RuntimeError("Couldn't read video metadata")
+    title = parts[0].strip() or "Untitled"
+    dur = _num_or_none(parts[1])
+    vid_out = parts[2].strip() or video_id
+    return {"id": vid_out, "title": title, "duration": dur}
+
+
+def clean_title(title):
+    t = BRACKET_RE.sub(" ", str(title or ""))
+    t = NOISE_TOKEN_RE.sub(" ", t)
+    t = re.sub(r"\s*/\s*(?=\||$)", " ", t)
+    t = re.sub(r"\s+", " ", t).strip(" -–—|·")
+    t = re.sub(r"\s+[|–—-]\s*$", "", t).strip()
+    return t or str(title or "").strip()
+
+
+def derive_lyric_candidates(title, hint=""):
+    seen = set()
+    cands = []
+
+    def add(track, artist=""):
+        track = re.sub(r"\s+", " ", str(track or "")).strip(" -–—|")
+        artist = re.sub(r"\s+", " ", str(artist or "")).strip(" -–—|")
+        if not track and artist:
+            track, artist = artist, ""
+        if not track:
+            return
+        key = (track.lower(), artist.lower())
+        if key in seen:
+            return
+        seen.add(key)
+        cands.append((track, artist))
+
+    def add_split(text):
+        base = clean_title(text)
+        if not base:
+            return
+        parts = [p.strip() for p in SEP_RE.split(base) if p.strip()]
+        if len(parts) >= 2:
+            add(parts[0], parts[1])
+            add(parts[1], parts[0])
+            add(parts[0], "")
+            add(parts[1], "")
+            if len(parts) > 2:
+                add(parts[0], parts[-1])
+                add(parts[-1], parts[0])
+        add(base, "")
+
+    add_split(title)
+    if hint:
+        add_split(hint)
+    return cands
+
+
+def lrclib_query(params):
+    u = "https://lrclib.net/api/search?" + urllib.parse.urlencode(params)
+    req = urllib.request.Request(u, headers=UA)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = json.load(resp)
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def find_lyric_candidates(title, hint):
+    entries = []
+    for track, artist in derive_lyric_candidates(title, hint):
+        entries.extend(lrclib_query({"track_name": track, "artist_name": artist}))
+    q = str(hint or "").strip() or clean_title(title)
+    if q:
+        entries.extend(lrclib_query({"q": q}))
+    seen = set()
+    uniq = []
+    for r in entries:
+        if not isinstance(r, dict):
+            continue
+        lrc = r.get("syncedLyrics")
+        if not isinstance(lrc, str) or not lrc.strip():
+            continue
+        key = r.get("id")
+        if key is None:
+            key = (r.get("trackName"), r.get("artistName"), r.get("duration"))
+        if key in seen:
+            continue
+        seen.add(key)
+        uniq.append(r)
+    return uniq
+
+
+def is_word_sync(r):
+    lrc = r.get("syncedLyrics") or ""
+    return bool(r.get("hasWordSync")) or bool(re.search(r"<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>", lrc))
+
+
+def pick_lyric(cands, ref_duration):
+    if not cands:
+        return None
+    ref = float(ref_duration) if ref_duration else 0.0
+
+    def score(r):
+        d = r.get("duration")
+        diff = abs(float(d) - ref) if (ref and isinstance(d, (int, float))) else 0.0
+        ws = is_word_sync(r)
+        return (diff - (4.0 if ws else 0.0), 0 if ws else 1)
+
+    return min(cands, key=score)
+
+
+def find_lyrics(title, hint, ref_duration):
+    return pick_lyric(find_lyric_candidates(title, hint), ref_duration)
+
+
+def karaoke_candidates(cands):
+    good = []
+    for c in cands:
+        tl = str(c.get("title") or "").lower()
+        if not any(g in tl for g in GOOD_WORDS):
+            continue
+        if any(b in tl for b in BAD_WORDS_EXTRA):
+            continue
+        if not c.get("id"):
+            continue
+        good.append(c)
+    return good
+
+
+def pick_karaoke(cands, ref_duration):
+    good = karaoke_candidates(cands)
+    if not good:
+        return None
+    ref = float(ref_duration) if ref_duration else 0.0
+    if ref > 0:
+        with_dur = [c for c in good if c.get("duration") is not None]
+        if not with_dur:
+            return None
+        near = [c for c in with_dur if abs(c["duration"] - ref) <= 10]
+        if near:
+            return min(near, key=lambda c: abs(c["duration"] - ref))
+        near25 = [c for c in with_dur if abs(c["duration"] - ref) <= 25]
+        if near25:
+            return min(near25, key=lambda c: abs(c["duration"] - ref))
+        return None
+    good.sort(key=lambda c: (0 if "karaoke" in str(c.get("title") or "").lower() else 1))
+    return good[0]
+
+
+def clean_artist(name):
+    name = re.sub(r"\s+", " ", str(name or "")).strip()
+    if not name:
+        return ""
+    parts = [p.strip() for p in re.split(r"\s*/\s*", name) if p.strip()]
+    seen = set()
+    out = []
+    for p in parts:
+        k = p.lower()
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(p)
+    return ", ".join(out) if out else name
+
+
+def download_audio(video_id, sid):
+    dest = MEDIA / f"{sid}.mp3"
+    backup = MEDIA / f"{sid}.mp3.bak"
+    if dest.exists():
+        try:
+            if backup.exists():
+                backup.unlink()
+            os.replace(dest, backup)
+        except Exception:
+            pass
+    ok = False
+    err = ""
+    try:
+        cmd = ["yt-dlp", "--no-update", "--no-warnings", "--no-playlist", "-x",
+               "--audio-format", "mp3", "--audio-quality", "5",
+               "-o", str(MEDIA / f"{sid}.%(ext)s"),
+               f"https://www.youtube.com/watch?v={video_id}"]
+        p = _run_cmd(cmd, 240)
+        ok = p.returncode == 0 and dest.exists()
+        if not ok:
+            err = _cmd_err(p)
+    except subprocess.TimeoutExpired:
+        err = "Download timed out"
+    except Exception as e:
+        err = str(e)[:200]
+    if not ok:
+        for f in MEDIA.glob(f"{sid}.*"):
+            if f == backup:
+                continue
+            try:
+                f.unlink()
+            except Exception:
+                pass
+        if backup.exists():
+            try:
+                os.replace(backup, dest)
+            except Exception:
+                pass
+        raise ImportFailure(err and f"Couldn't download that video — {err}" or "Couldn't download that video.")
+    if backup.exists():
+        try:
+            backup.unlink()
+        except Exception:
+            pass
+    return dest
+
+
+def save_song(song):
+    with SONGS_LOCK:
+        songs = load_json(SONGS_PATH, [])
+        if not isinstance(songs, list):
+            songs = []
+        idx = next((i for i, s in enumerate(songs)
+                    if isinstance(s, dict) and s.get("id") == song["id"]), -1)
+        if idx >= 0:
+            songs[idx] = song
+        else:
+            songs.append(song)
+        tmp = SONGS_PATH.with_name(f".songs.{os.getpid()}.{uuid.uuid4().hex}.tmp")
+        try:
+            tmp.write_text(json.dumps(songs, indent=1))
+            os.replace(tmp, SONGS_PATH)
+        finally:
+            if tmp.exists():
+                try:
+                    tmp.unlink()
+                except Exception:
+                    pass
+
+
+def title_case_if_flat(name):
+    s = re.sub(r"\s+", " ", str(name or "")).strip()
+    if s and not re.search(r"[A-Z]", s):
+        s = " ".join(w[:1].upper() + w[1:] for w in s.split(" "))
+    return s
+
+
+def import_song(video_id, mode, hint):
+    try:
+        meta = yt_video_meta(video_id)
+    except Exception:
+        raise ImportFailure("Couldn't load that YouTube video — try another one.")
+    title = meta["title"]
+    meta_dur = meta.get("duration")
+    cleaned = clean_title(title)
+    lyric_cands = find_lyric_candidates(title, hint)
+    lrc_best = None
+    if mode != "find_karaoke":
+        lrc_best = pick_lyric(lyric_cands, meta_dur)
+
+    chosen_id = video_id
+    chosen_title = title
+    chosen_dur = meta_dur
+    if mode == "find_karaoke":
+        parts = [cleaned]
+        hl = str(hint or "").strip()
+        if hl and hl.lower() not in cleaned.lower():
+            parts.append(hl)
+        parts.append("karaoke")
+        query = " ".join(p for p in parts if p)
+        try:
+            search = yt_search_results(query, 10)
+        except Exception:
+            search = []
+        if not lyric_cands:
+            raise ImportFailure("No synced lyrics found for this song.")
+        primary = SEP_RE.split(clean_title(title))[0].strip().lower()
+        hint_l = hl.lower()
+        def matches_song(r):
+            tr = re.sub(r"\s+", " ", str(r.get("trackName") or "")).strip().lower()
+            return bool(tr) and ((primary and (primary in tr or tr in primary))
+                                 or (hint_l and (hint_l in tr or tr in hint_l)))
+        relevant = [r for r in lyric_cands if matches_song(r)]
+        if relevant:
+            lyric_cands = relevant
+        karaoke = karaoke_candidates(search)
+        timed_lyrics = [r for r in lyric_cands
+                        if isinstance(r.get("duration"), (int, float)) and r["duration"] > 0]
+        best_pair = None
+        for c in karaoke:
+            cd = c.get("duration")
+            if not isinstance(cd, (int, float)) or cd <= 0:
+                continue
+            lyric = pick_lyric(timed_lyrics, cd)
+            if not lyric:
+                continue
+            gap = abs(float(cd) - float(lyric["duration"]))
+            if best_pair is None or gap < best_pair[0]:
+                best_pair = (gap, c, lyric)
+        if best_pair is None or best_pair[0] > 12:
+            raise ImportFailure("Couldn't find a karaoke version that lines up with the lyrics — pick one from the search results, or use the video as-is.")
+        _, chosen, lrc_best = best_pair
+        chosen_id = chosen["id"]
+        chosen_title = chosen["title"]
+        chosen_dur = chosen.get("duration")
+
+    if lrc_best is None:
+        raise ImportFailure("No synced lyrics found for this song.")
+
+    lrc_text = lrc_best["syncedLyrics"]
+    title_display = title_case_if_flat(lrc_best.get("trackName") or "")
+    if not title_display:
+        title_display = cleaned or title
+    sid = slug(title_display) or slug(cleaned) or f"yt-{chosen_id}"
+    artist = clean_artist(lrc_best.get("artistName") or "")
+
+    dest = download_audio(chosen_id, sid)
+    actual = probe_dur(str(dest))
+    if mode != "find_karaoke" and not meta_dur and actual > 0 and lyric_cands:
+        lrc_best = pick_lyric(lyric_cands, actual)
+        lrc_text = lrc_best["syncedLyrics"]
+        title_display = title_case_if_flat(lrc_best.get("trackName") or "")
+        if not title_display:
+            title_display = cleaned or title
+        new_sid = slug(title_display) or slug(cleaned) or f"yt-{chosen_id}"
+        if new_sid != sid:
+            try:
+                os.replace(dest, MEDIA / f"{new_sid}.mp3")
+                dest = MEDIA / f"{new_sid}.mp3"
+                sid = new_sid
+            except Exception:
+                pass
+        artist = clean_artist(lrc_best.get("artistName") or "")
+    duration = actual if actual > 0 else (chosen_dur or meta_dur or 0.0)
+    has_word_sync = bool(lrc_best.get("hasWordSync")) or bool(
+        re.search(r"<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>", lrc_text))
+    return {
+        "id": sid,
+        "title": title_display,
+        "artist": artist,
+        "ok": True,
+        "duration": duration,
+        "lrcDuration": lrc_best.get("duration"),
+        "lrc": lrc_text,
+        "hasWordSync": has_word_sync,
+        "yt": chosen_title,
+        "ytId": chosen_id,
+    }
+
+
+@app.get("/api/ytsearch")
+def api_ytsearch(q: str = ""):
+    q = str(q or "").strip()
+    if not q:
+        return {"results": []}
+    try:
+        return {"results": yt_search_results(q, 12)}
+    except Exception as e:
+        return {"results": [], "error": (str(e) or "YouTube search failed")[:240]}
+
+
+@app.post("/api/import")
+def api_import(payload: dict = Body(default=None)):
+    if not isinstance(payload, dict):
+        payload = {}
+    mode = str(payload.get("mode") or "direct").strip()
+    hint = str(payload.get("hint") or "").strip()
+    if mode not in ("direct", "find_karaoke"):
+        return JSONResponse(status_code=400, content={"error": "Unknown import mode."})
+    video_id = None
+    raw_vid = payload.get("videoId")
+    if raw_vid is not None and str(raw_vid).strip():
+        video_id = extract_video_id(str(raw_vid).strip())
+    if not video_id and payload.get("url") is not None:
+        video_id = extract_video_id(str(payload.get("url") or "").strip())
+    if not video_id:
+        return JSONResponse(status_code=400, content={"error": "Paste a valid YouTube link or pick a video from the results."})
+    if not IMPORT_LOCK.acquire(blocking=False):
+        return JSONResponse(status_code=409, content={"error": "Another import is already running"})
+    try:
+        try:
+            song = import_song(video_id, mode, hint)
+        except ImportFailure as e:
+            return JSONResponse(status_code=e.status, content={"error": e.message})
+        except Exception as e:
+            return JSONResponse(status_code=422, content={"error": (str(e) or "Import failed")[:240]})
+        try:
+            save_song(song)
+        except Exception:
+            return JSONResponse(status_code=422, content={"error": "Couldn't update the song library."})
+        out = {k: song.get(k) for k in ("id", "title", "artist", "duration", "hasWordSync", "lrc", "yt", "ytId")}
+        return {"ok": True, "song": out}
+    finally:
+        IMPORT_LOCK.release()
 
 
 @app.get("/api/qr.svg")

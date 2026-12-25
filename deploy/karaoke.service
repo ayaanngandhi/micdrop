@@ -1,0 +1,14 @@
+[Unit]
+Description=Mic Drop — LAN karaoke (phones as mics, screen plays music + lyrics)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/mac/projects/karaoke
+ExecStart=/usr/bin/python3 /home/mac/projects/karaoke/server.py
+Restart=on-failure
+RestartSec=2
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target

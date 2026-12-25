@@ -1,0 +1,967 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mic Drop — Stage</title>
+<meta name="theme-color" content="#0d0816">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Sans:ital,wght@0,400..700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<style>
+  body.screen { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+
+  /* ---------- top bar ---------- */
+  .topbar { position: relative; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 28px 10px; }
+  .top-left { display: flex; align-items: center; gap: 14px; }
+  .top-right { display: flex; align-items: center; gap: 8px; }
+  .mic-pills { display: flex; align-items: center; gap: 4px; padding: 0 6px; cursor: pointer; }
+
+  main { position: relative; z-index: 3; flex: 1; min-height: 0; display: flex; }
+
+  /* ---------- idle / song picker ---------- */
+  #idle { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 34px; padding: 10px 28px 26px; min-height: 0; }
+  .idle-left { display: flex; flex-direction: column; min-height: 0; }
+  .idle-left h1 { font: 700 clamp(34px, 4.2vw, 58px)/1.02 var(--display); letter-spacing: -.025em; margin: 8px 0 10px; }
+  .idle-left .sub { font-size: 16px; line-height: 1.5; color: var(--cream-soft); max-width: 44ch; margin: 0 0 20px; }
+  .search input { width: 100%; background: rgba(255, 243, 226, .06); border: 1px solid var(--hair); border-radius: 14px; padding: 13px 16px; font-size: 15px; outline: none; transition: border-color .15s; }
+  .search input::placeholder { color: var(--dim); }
+  .search input:focus { border-color: rgba(255, 243, 226, .34); }
+  .song-grid { margin-top: 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(228px, 1fr)); gap: 12px; overflow-y: auto; padding: 2px 6px 12px 2px; align-content: start; flex: 1; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--faint) transparent; }
+  .song-tile { text-align: left; background: var(--card); border: 1px solid var(--hair); border-radius: 18px; padding: 15px 17px 13px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; transition: background .16s, transform .16s, border-color .16s; }
+  .song-tile:hover { background: var(--card-hi); border-color: rgba(255, 243, 226, .22); transform: translateY(-2px); }
+  .song-tile .t { font: 700 19px/1.15 var(--display); letter-spacing: -.012em; }
+  .song-tile .a { font-size: 13px; color: var(--cream-soft); }
+  .song-tile .d { font-size: 12px; color: var(--dim); margin-top: 7px; font-variant-numeric: tabular-nums; }
+
+  .idle-rail { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+  .invite-card { background: linear-gradient(165deg, rgba(255, 243, 226, .1), rgba(255, 243, 226, .03)); border: 1px solid var(--hair); border-radius: 26px; padding: 22px; display: flex; flex-direction: column; gap: 12px; }
+  .qr-wrap { background: var(--cream); border-radius: 18px; padding: 13px; aspect-ratio: 1; display: grid; place-items: center; width: 100%; max-width: 230px; }
+  .qr-wrap img { width: 100%; height: 100%; display: block; }
+  .invite-card h2 { font: 700 24px/1.1 var(--display); letter-spacing: -.015em; margin: 4px 0 0; }
+  .invite-card p { margin: 0; color: var(--cream-soft); font-size: 14px; line-height: 1.5; }
+  .join-url { font: 600 13px/1.4 ui-monospace, 'SF Mono', monospace; color: var(--amber); word-break: break-all; text-decoration: none; }
+  .steps { margin: 2px 0 0; padding-left: 18px; color: var(--cream-soft); font-size: 13.5px; line-height: 1.75; }
+
+  /* ---------- playing / lyrics stage ---------- */
+  #playing { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 0 28px 20px; }
+  .now-meta { display: flex; align-items: baseline; gap: 12px; justify-content: center; padding-top: 2px; min-height: 26px; }
+  .now-meta .title { font: 700 clamp(17px, 1.6vw, 23px)/1.1 var(--display); letter-spacing: -.01em; }
+  .now-meta .artist { font-size: 14px; color: var(--cream-soft); }
+
+  .lyrics-viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; margin: 4px 0 10px;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 84%, transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 84%, transparent 100%); }
+  .lines { position: absolute; left: 0; right: 0; top: 0; padding: 24vh 18px 30vh; transition: transform .62s cubic-bezier(.22, .8, .24, 1); will-change: transform; }
+  .line { font: 700 clamp(30px, 3.5vw, 56px)/1.24 var(--display); letter-spacing: -.018em; padding: 11px 0; text-align: center;
+    opacity: .32; transform-origin: center center; color: var(--cream-soft);
+    transition: opacity .45s ease, transform .45s cubic-bezier(.22, .8, .24, 1); }
+  .line.near { opacity: .55; }
+  .line.now { opacity: 1; transform: scale(1.06); }
+  .line .w { display: inline-block; white-space: pre; }
+  .line.now .w {
+    background-image: linear-gradient(90deg, var(--cream) calc(var(--p, 0) * 100%), rgba(255, 243, 226, .44) calc(var(--p, 0) * 100%));
+    -webkit-background-clip: text; background-clip: text;
+    color: transparent; -webkit-text-fill-color: transparent;
+  }
+
+  .transport { display: flex; flex-direction: column; gap: 10px; padding: 12px 20px 14px; background: rgba(13, 8, 22, .66); border: 1px solid var(--hair); border-radius: 24px; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+  .prog-row { display: flex; align-items: center; gap: 12px; font: 600 12px/1 var(--ui); color: var(--cream-soft); font-variant-numeric: tabular-nums; }
+  .prog { position: relative; flex: 1; height: 24px; display: flex; align-items: center; cursor: pointer; touch-action: none; }
+  .prog-track { width: 100%; height: 6px; border-radius: 999px; background: rgba(255, 243, 226, .14); overflow: hidden; }
+  .prog-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--rose), var(--amber)); transform-origin: left; transform: scaleX(0); }
+  .ctl-row { display: flex; align-items: center; gap: 10px; }
+  .icon-btn { width: 44px; height: 44px; border-radius: 50%; background: rgba(255, 243, 226, .07); border: 1px solid var(--hair); display: grid; place-items: center; cursor: pointer; transition: background .15s, transform .12s; flex: none; }
+  .icon-btn:hover { background: rgba(255, 243, 226, .16); }
+  .icon-btn:active { transform: scale(.94); }
+  .icon-btn svg { width: 19px; height: 19px; fill: var(--cream); }
+  .icon-btn.play { width: 56px; height: 56px; background: var(--cream); border-color: transparent; }
+  .icon-btn.play svg { fill: var(--night); width: 24px; height: 24px; }
+  .spacer { flex: 1; }
+  .offset-ctl { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--cream-soft); }
+  .offset-ctl button { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--hair); background: transparent; cursor: pointer; font-size: 15px; line-height: 1; }
+  .offset-ctl button:hover { background: var(--card-hi); }
+  #offVal { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+  .vol-ctl { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--dim); }
+  .vol-ctl input { width: 92px; }
+
+  /* ---------- drawer ---------- */
+  #backdrop { position: fixed; inset: 0; z-index: 8; background: rgba(5, 2, 10, .55); opacity: 0; pointer-events: none; transition: opacity .3s; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+  #backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 94vw); z-index: 9; background: rgba(21, 13, 34, .93); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); border-left: 1px solid var(--hair); transform: translateX(102%); transition: transform .42s cubic-bezier(.22, .8, .24, 1); display: flex; flex-direction: column; }
+  .drawer.open { transform: none; }
+  /* ---------- hail mary: straight mic passthrough ---------- */
+  #hailmary { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px 28px 34px; gap: 8px; }
+  #hailmary h1 { font: 800 clamp(38px, 5.4vw, 68px)/1 var(--display); letter-spacing: -.03em; margin: 0; text-align: center; }
+  #hailmary .sub { color: var(--cream-soft); font-size: 16.5px; text-align: center; margin: 6px 0 30px; max-width: 44ch; line-height: 1.5; }
+  .hm-mics { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; width: 100%; max-width: 1100px; margin-bottom: 30px; }
+  .hm-card { width: 190px; border-radius: 26px; padding: 22px 18px 18px; background: var(--card); border: 1px solid var(--hair); display: flex; flex-direction: column; align-items: center; gap: 14px; transition: border-color .2s, background .2s; }
+  .hm-card.speaking { border-color: rgba(255, 243, 226, .34); background: var(--card-hi); }
+  .hm-orb { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; font: 800 36px/1 var(--display); color: var(--night); transform: scale(calc(1 + var(--lv, 0) * .16)); box-shadow: 0 0 calc(18px + var(--lv, 0) * 46px) rgba(255, 95, 143, .4); transition: transform .1s ease-out; }
+  .hm-name { font: 700 18px/1.1 var(--display); letter-spacing: -.01em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hm-meter { width: 100%; height: 6px; border-radius: 999px; background: rgba(255, 243, 226, .12); overflow: hidden; }
+  .hm-meter i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #6fe39a, var(--amber)); transform-origin: left; transform: scaleX(0); }
+  .hm-tag { font-size: 11.5px; font-weight: 600; color: var(--dim); }
+
+  .drawer-head { display: flex; align-items: center; gap: 4px; padding: 16px 16px 10px; }
+  .tab-btn { border: 0; background: transparent; color: var(--dim); font: 700 15px/1 var(--display); padding: 10px 14px; border-radius: 999px; cursor: pointer; }
+  .tab-btn:hover { color: var(--cream-soft); }
+  .tab-btn.active { background: rgba(255, 243, 226, .12); color: var(--cream); }
+  .drawer-x { margin-left: auto; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(255, 243, 226, .08); cursor: pointer; font-size: 20px; line-height: 1; }
+  .drawer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 18px 26px; scrollbar-width: thin; scrollbar-color: var(--faint) transparent; }
+  .tab { display: none; }
+  .tab.active { display: block; }
+  .dsearch { width: 100%; background: rgba(255, 243, 226, .06); border: 1px solid var(--hair); border-radius: 12px; padding: 11px 14px; font-size: 14px; outline: none; margin: 4px 0 8px; }
+  .srow { display: flex; align-items: center; gap: 12px; padding: 11px 10px; border-radius: 14px; cursor: pointer; transition: background .14s; }
+  .srow:hover { background: var(--card-hi); }
+  .srow.now { background: rgba(255, 95, 143, .16); }
+  .srow .st { font: 700 16px/1.2 var(--display); letter-spacing: -.01em; }
+  .srow .sa { font-size: 12.5px; color: var(--cream-soft); margin-top: 2px; }
+  .srow .sd { margin-left: auto; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+  .master-row { display: flex; align-items: center; gap: 10px; padding: 8px 2px 14px; font-size: 12px; font-weight: 600; color: var(--cream-soft); }
+  .master-row input { flex: 1; }
+  .mic-row { background: var(--card); border: 1px solid var(--hair); border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; }
+  .mic-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .mic-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .mic-name { font-weight: 700; font-size: 14.5px; }
+  .mic-tag { font-size: 11px; color: var(--dim); }
+  .mic-mute { margin-left: auto; border: 1px solid var(--hair); background: transparent; border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .mic-mute.on { background: #ff6b6b; color: var(--night); border-color: transparent; }
+  .mic-meter { height: 6px; border-radius: 999px; background: rgba(255, 243, 226, .12); overflow: hidden; margin-bottom: 8px; }
+  .mic-meter i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #6fe39a, var(--amber)); transform-origin: left; transform: scaleX(0); }
+  .mic-gain-row { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 600; color: var(--dim); }
+  .mic-gain { flex: 1; }
+  .empty { padding: 24px 8px; color: var(--dim); font-size: 14px; line-height: 1.55; text-align: center; }
+
+  .drawer .invite-card { background: transparent; border: 0; padding: 6px 2px; }
+  .drawer .qr-wrap { max-width: 240px; margin: 4px auto 6px; }
+
+  @media (max-width: 1100px) {
+    #idle { grid-template-columns: minmax(0, 1fr) 300px; gap: 22px; }
+    .vol-ctl .vol-label, .offset-ctl .off-label { display: none; }
+  }
+  @media (max-width: 820px) {
+    .topbar { padding: 14px 16px 8px; }
+    #idle { grid-template-columns: 1fr; padding: 8px 16px 20px; overflow-y: auto; }
+    .idle-rail { display: none; }
+    #playing { padding: 0 14px 14px; }
+    .line { font-size: clamp(26px, 5.2vw, 40px); }
+  }
+</style>
+</head>
+<body class="screen">
+<div class="ambient"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+<div class="grain"></div>
+<div class="vignette"></div>
+
+<header class="topbar">
+  <div class="top-left">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/></svg>
+      Mic Drop
+    </div>
+    <span class="pill"><span class="dot" id="connDot"></span><span id="connText">Room</span></span>
+  </div>
+  <div class="top-right">
+    <div class="mic-pills" id="micPills" title="Connected phones"></div>
+    <button class="chip" id="btnHailMary" title="Fallback: stream phone mics straight to these speakers, no music or lyrics">
+      <svg viewBox="0 0 24 24"><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/><circle cx="12" cy="12" r="3.2"/></svg>
+      Hail Mary
+    </button>
+    <button class="chip" id="btnSongs">
+      <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+      Songs
+    </button>
+    <button class="chip primary" id="btnInvite">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg>
+      Invite a phone
+    </button>
+  </div>
+</header>
+
+<main>
+  <!-- ============ idle: pick a song ============ -->
+  <section id="idle">
+    <div class="idle-left">
+      <h1>What are we singing?</h1>
+      <p class="sub">Tap a song and the music starts on this screen with lyrics rolling up top. Your phones are the microphones — everyone's voice comes out of these speakers.</p>
+      <div class="search"><input id="songSearch" type="search" placeholder="Search songs or artists" autocomplete="off"></div>
+      <div class="song-grid" id="songGrid"></div>
+    </div>
+    <aside class="idle-rail">
+      <div class="invite-card">
+        <h2>Bring your phone</h2>
+        <div class="qr-wrap"><img id="qr1" alt="QR code to join as a microphone"></div>
+        <p>Scan with your phone camera, tap <strong>Join as a mic</strong>, allow the microphone.</p>
+        <a class="join-url" id="joinUrl1" href="#"></a>
+        <ol class="steps">
+          <li>Scan the code</li>
+          <li>Tap “Join as a mic”</li>
+          <li>Hold the phone like a mic and sing</li>
+        </ol>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ============ hail mary: voices only ============ -->
+  <section id="hailmary" class="hidden">
+    <h1>Hail Mary</h1>
+    <p class="sub">No music, no lyrics — every connected phone streams straight out of these speakers. Use this if the karaoke side misbehaves.</p>
+    <div class="hm-mics" id="hmMics"></div>
+    <button class="chip" id="hmBack">Back to karaoke</button>
+  </section>
+
+  <!-- ============ playing: lyrics stage ============ -->
+  <section id="playing" class="hidden">
+    <div class="now-meta"><span class="title" id="nowTitle"></span><span class="artist" id="nowArtist"></span></div>
+    <div class="lyrics-viewport" id="lyricsViewport"><div class="lines" id="lines"></div></div>
+    <div class="transport">
+      <div class="prog-row">
+        <span id="tCur">0:00</span>
+        <div class="prog" id="prog"><div class="prog-track"><div class="prog-fill" id="progFill"></div></div></div>
+        <span id="tDur">0:00</span>
+      </div>
+      <div class="ctl-row">
+        <button class="icon-btn" id="btnPrev" title="Previous song"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14l-10-7z"/></svg></button>
+        <button class="icon-btn play" id="btnPlay" title="Play / pause"><svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
+        <button class="icon-btn" id="btnNext" title="Next song"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10-7z"/></svg></button>
+        <div class="spacer"></div>
+        <div class="offset-ctl">
+          <span class="off-label">Lyrics sync</span>
+          <button id="offMinus" title="Lyrics earlier">−</button>
+          <span id="offVal">0.0s</span>
+          <button id="offPlus" title="Lyrics later">+</button>
+        </div>
+        <div class="vol-ctl">
+          <span class="vol-label">Music</span>
+          <input type="range" id="volMusic" min="0" max="1" step="0.02" value="0.9" aria-label="Music volume">
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ============ drawer ============ -->
+<div id="backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="Room panel">
+  <div class="drawer-head">
+    <button class="tab-btn active" data-tab="songs">Songs</button>
+    <button class="tab-btn" data-tab="mics">Mics</button>
+    <button class="tab-btn" data-tab="invite">Invite</button>
+    <button class="drawer-x" id="drawerClose" aria-label="Close">×</button>
+  </div>
+  <div class="drawer-body">
+    <div class="tab active" id="tab-songs">
+      <input class="dsearch" id="dSearch" type="search" placeholder="Search songs" autocomplete="off">
+      <div id="songList"></div>
+    </div>
+    <div class="tab" id="tab-mics">
+      <div class="master-row">
+        <span>Mic mix</span>
+        <input type="range" id="micMaster" min="0" max="2" step="0.05" value="1" aria-label="Microphone mix volume">
+        <span id="micMasterVal">100%</span>
+      </div>
+      <div id="micRows"></div>
+    </div>
+    <div class="tab" id="tab-invite">
+      <div class="invite-card">
+        <div class="qr-wrap"><img id="qr2" alt="QR code to join as a microphone"></div>
+        <h2>Bring your phone</h2>
+        <p>Scan with your phone camera, tap <strong>Join as a mic</strong>, and allow the microphone.</p>
+        <a class="join-url" id="joinUrl2" href="#" target="_blank" rel="noopener"></a>
+        <ol class="steps">
+          <li>Scan the code</li>
+          <li>Tap “Join as a mic”</li>
+          <li>Hold the phone like a mic and sing</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<audio id="audio" preload="auto"></audio>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (s, el = document) => el.querySelector(s);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const PALETTE = ['#ff8fa3', '#ffb552', '#b195ff', '#7ee0c3', '#7fb8ff', '#ff9d6e', '#e0a6ff', '#ffd166'];
+  const colorFor = slot => PALETTE[(slot - 1) % PALETTE.length];
+  const initialOf = name => (String(name || '?').trim().charAt(0) || '?').toUpperCase();
+
+  const S = {
+    songs: [], song: null, lines: [], lineEls: [], curIdx: -1,
+    offset: parseFloat(localStorage.getItem('karaoke-offset') || '0') || 0,
+    mics: new Map(),          // slot -> {id, name, slot, muted, rate}
+    gains: new Map(),         // slot -> gain
+    screenMuted: new Set(),   // slots muted at the mixer
+    nodes: new Map(),         // slot -> {gain, nextTime, level}
+    meterEls: new Map(),      // slot -> {bar, avatar}
+    micMaster: 1, musicVol: parseFloat(localStorage.getItem('karaoke-vol') || '0.9'),
+    ws: null,
+    hailMary: false, hmMeters: new Map(),
+    cid: sessionStorage.getItem('karaoke-cid') || (() => { const c = Math.random().toString(36).slice(2, 10); sessionStorage.setItem('karaoke-cid', c); return c; })(),
+  };
+
+  const audio = $('#audio');
+
+  /* ================= LRC parsing ================= */
+  function parseLRC(lrc) {
+    const out = [];
+    const stampRe = /\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]/g;
+    const wordTagRe = /<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>/;
+    for (const raw of String(lrc || '').split(/\r?\n/)) {
+      const stamps = [];
+      let m;
+      stampRe.lastIndex = 0;
+      while ((m = stampRe.exec(raw))) stamps.push(parseInt(m[1], 10) * 60 + parseFloat(m[2].replace(':', '.')));
+      if (!stamps.length) continue;
+      const body = raw.replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+      if (!body) continue;
+      let words = null;
+      if (wordTagRe.test(body)) {
+        words = [];
+        const parts = body.split(/(<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>)/);
+        let pendingT = null;
+        for (const p of parts) {
+          const wm = p.match(/^<(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)>$/);
+          if (wm) { pendingT = parseInt(wm[1], 10) * 60 + parseFloat(wm[2].replace(':', '.')); continue; }
+          const txt = p.replace(/\s+/g, ' ').trim();
+          if (!txt) continue;
+          for (const tk of txt.split(' ')) {
+            if (pendingT !== null) { words.push({ t: pendingT, text: tk }); pendingT = null; }
+            else words.push({ t: (words.length ? words[words.length - 1].t + 0.24 : 0), text: tk });
+          }
+        }
+        if (!words.length) words = null;
+      }
+      for (const t of stamps) out.push({ t, body, words: words ? words.map(w => ({ t: w.t, text: w.text })) : null });
+    }
+    out.sort((a, b) => a.t - b.t);
+    for (let i = 0; i < out.length; i++) {
+      const ln = out[i];
+      const nextT = i + 1 < out.length ? out[i + 1].t : ln.t + 8;
+      ln.end = nextT;
+      if (ln.words) {
+        for (let j = 0; j < ln.words.length; j++) {
+          const w = ln.words[j];
+          const nxt = j + 1 < ln.words.length ? ln.words[j + 1].t : null;
+          if (nxt !== null) w.e = Math.max(nxt, w.t + 0.05);
+          else w.e = clamp(ln.t + (nextT - ln.t) - 0.05, w.t + 0.15, w.t + 0.4 + 0.09 * w.text.length);
+          if (w.e <= w.t) w.e = w.t + 0.2;
+        }
+      } else {
+        const words = ln.body.split(' ').filter(Boolean);
+        const total = words.reduce((a, w) => a + w.length, 0) || 1;
+        const dur = clamp(0.26 * ln.body.length + 0.5, 1.0, Math.min(Math.max(0.6, nextT - ln.t - 0.12), 10));
+        let acc = 0;
+        ln.words = words.map(w => {
+          const st = ln.t + dur * (acc / total);
+          acc += w.length;
+          const en = ln.t + dur * (acc / total);
+          return { t: st, e: Math.max(en, st + 0.06), text: w };
+        });
+      }
+    }
+    return out;
+  }
+
+  /* ================= lyrics DOM ================= */
+  const linesWrap = $('#lines'), lyricsVp = $('#lyricsViewport');
+  function buildLyrics(song) {
+    S.lines = parseLRC(song.lrc);
+    linesWrap.innerHTML = '';
+    S.lineEls = [];
+    for (const ln of S.lines) {
+      const el = document.createElement('div');
+      el.className = 'line';
+      ln.spans = [];
+      ln.words.forEach((w, i) => {
+        if (i) el.appendChild(document.createTextNode(' '));
+        const sp = document.createElement('span');
+        sp.className = 'w';
+        sp.style.setProperty('--p', 0);
+        sp.textContent = w.text;
+        el.appendChild(sp);
+        ln.spans.push(sp);
+      });
+      ln.el = el;
+      linesWrap.appendChild(el);
+      S.lineEls.push(el);
+    }
+    S.curIdx = -1;
+    requestAnimationFrame(() => positionLyrics(0, true));
+  }
+
+  function positionLyrics(idx, instant) {
+    if (!S.lineEls.length) return;
+    idx = clamp(idx, 0, S.lineEls.length - 1);
+    const el = S.lineEls[idx];
+    const y = el.offsetTop + el.offsetHeight / 2 - lyricsVp.clientHeight * 0.42;
+    if (instant) {
+      linesWrap.style.transition = 'none';
+      linesWrap.style.transform = `translateY(${-y}px)`;
+      requestAnimationFrame(() => { linesWrap.style.transition = ''; });
+    } else {
+      linesWrap.style.transform = `translateY(${-y}px)`;
+    }
+  }
+  window.addEventListener('resize', () => positionLyrics(Math.max(S.curIdx, 0), true));
+
+  /* ================= audio playback (music) ================= */
+  audio.volume = clamp(S.musicVol, 0, 1);
+  function updatePlayIcon() {
+    const paused = audio.paused || !S.song;
+    $('#playIcon').innerHTML = paused ? '<path d="M8 5v14l11-7z"/>' : '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
+    $('#btnPlay').title = paused ? 'Play' : 'Pause';
+  }
+  function updateProgress() {
+    if (!S.song) return;
+    const dur = audio.duration || S.song.duration || 0;
+    const f = dur ? clamp(audio.currentTime / dur, 0, 1) : 0;
+    $('#progFill').style.transform = `scaleX(${f})`;
+    $('#tCur').textContent = fmt(audio.currentTime);
+    $('#tDur').textContent = fmt(dur);
+  }
+  function playSong(song, autoplay = true) {
+    if (!song) return;
+    ensureAudio();
+    if (S.hailMary) exitHailMary();
+    S.song = song;
+    $('#idle').classList.add('hidden');
+    $('#playing').classList.remove('hidden');
+    $('#nowTitle').textContent = song.title;
+    $('#nowArtist').textContent = song.artist || '';
+    document.title = song.title + ' — Mic Drop';
+    buildLyrics(song);
+    audio.src = '/media/' + encodeURIComponent(song.id) + '.mp3';
+    audio.volume = clamp(S.musicVol, 0, 1);
+    if (autoplay) audio.play().catch(() => {});
+    updatePlayIcon();
+    renderSongList();
+    sendPlayer(true);
+  }
+  let lastPlayerSent = 0;
+  function playerPayload() {
+    const cur = S.curIdx >= 0 && S.lines[S.curIdx] ? S.lines[S.curIdx].body : '';
+    return {
+      songId: S.song ? S.song.id : null,
+      title: S.song ? S.song.title : '',
+      artist: S.song ? (S.song.artist || '') : '',
+      playing: S.song ? !audio.paused : false,
+      t: S.song ? audio.currentTime : 0,
+      line: cur,
+      offset: S.offset,
+      hm: S.hailMary,
+    };
+  }
+  function sendPlayer(force) {
+    if (!S.ws || S.ws.readyState !== 1) return;
+    const now = performance.now();
+    if (!force && now - lastPlayerSent < 1000) return;
+    lastPlayerSent = now;
+    try { S.ws.send(JSON.stringify({ type: 'player', player: playerPayload() })); } catch (e) {}
+  }
+  function nextSong(dir) {
+    if (!S.songs.length) return;
+    let i = S.song ? S.songs.findIndex(s => s.id === S.song.id) : -1;
+    i = (i + dir + S.songs.length) % S.songs.length;
+    playSong(S.songs[i]);
+  }
+  function togglePlay() {
+    if (!S.song) return;
+    ensureAudio();
+    if (audio.paused) audio.play().catch(() => {}); else audio.pause();
+  }
+
+  audio.addEventListener('play', () => { updatePlayIcon(); sendPlayer(true); });
+  audio.addEventListener('pause', () => { updatePlayIcon(); sendPlayer(true); });
+  audio.addEventListener('ended', () => nextSong(1));
+  audio.addEventListener('loadedmetadata', updateProgress);
+
+  /* ================= microphone audio engine ================= */
+  let actx = null, micMasterNode = null, compNode = null;
+  function ensureAudio() {
+    if (actx) { if (actx.state === 'suspended') actx.resume().catch(() => {}); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    actx = new AC({ latencyHint: 'interactive' });
+    micMasterNode = actx.createGain();
+    micMasterNode.gain.value = S.micMaster;
+    compNode = actx.createDynamicsCompressor();
+    compNode.threshold.value = -18; compNode.knee.value = 20; compNode.ratio.value = 5;
+    compNode.attack.value = 0.003; compNode.release.value = 0.25;
+    micMasterNode.connect(compNode);
+    compNode.connect(actx.destination);
+    for (const n of S.nodes.values()) {
+      n.gain = actx.createGain();
+      n.gain.gain.value = effGain(n.slot);
+      n.gain.connect(micMasterNode);
+      n.nextTime = 0;
+    }
+    if (actx.state === 'suspended') actx.resume().catch(() => {});
+  }
+  function effGain(slot) {
+    if (S.screenMuted.has(slot)) return 0;
+    const g = S.gains.has(slot) ? S.gains.get(slot) : 1;
+    return g;
+  }
+  function applyGain(slot) {
+    const n = S.nodes.get(slot);
+    if (n && n.gain) n.gain.gain.value = effGain(slot);
+  }
+  function getNode(slot) {
+    let n = S.nodes.get(slot);
+    if (!n) {
+      n = { slot, gain: null, nextTime: 0, level: 0 };
+      S.nodes.set(slot, n);
+      if (actx && micMasterNode) {
+        n.gain = actx.createGain();
+        n.gain.gain.value = effGain(slot);
+        n.gain.connect(micMasterNode);
+      }
+    }
+    return n;
+  }
+  function handleBinary(ab) {
+    const u8 = new Uint8Array(ab);
+    if (u8.length < 9) return;
+    const slot = u8[0];
+    const i16 = new Int16Array(ab.slice(1));
+    if (!i16.length) return;
+    const f32 = new Float32Array(i16.length);
+    let sum = 0;
+    for (let i = 0; i < i16.length; i++) { const v = i16[i] / 32768; f32[i] = v; sum += v * v; }
+    const rms = Math.sqrt(sum / i16.length);
+    const node = getNode(slot);
+    node.level = Math.max(node.level, Math.min(1, rms * 6));
+    window.__kd = window.__kd || { frames: 0 };
+    window.__kd.frames++;
+    window.__kd.lastSlot = slot;
+    window.__kd.lastRms = rms;
+    window.__kd.actx = actx ? actx.state : 'none';
+    if (!actx || actx.state !== 'running') return;
+    const mic = S.mics.get(slot);
+    const rate = (mic && mic.rate) || 16000;
+    let buf;
+    try { buf = actx.createBuffer(1, f32.length, rate); buf.copyToChannel(f32, 0); } catch (e) { return; }
+    if (!node.gain) { node.gain = actx.createGain(); node.gain.gain.value = effGain(slot); node.gain.connect(micMasterNode); }
+    const src = actx.createBufferSource();
+    src.buffer = buf;
+    src.connect(node.gain);
+    const now = actx.currentTime;
+    let nt = node.nextTime;
+    if (!nt || nt < now + 0.015 || nt > now + 0.5) nt = now + 0.07;
+    try { src.start(nt); } catch (e) { return; }
+    node.nextTime = nt + buf.duration;
+  }
+
+  /* ================= websocket ================= */
+  function connectWS() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    let ws;
+    try { ws = new WebSocket(`${proto}://${location.host}/ws?role=screen&cid=${encodeURIComponent(S.cid)}`); }
+    catch (e) { setTimeout(connectWS, 1500); return; }
+    ws.binaryType = 'arraybuffer';
+    S.ws = ws;
+    ws.onopen = () => { $('#connDot').className = 'dot live'; $('#connText').textContent = 'Live'; sendPlayer(true); };
+    ws.onclose = () => { $('#connDot').className = 'dot off'; $('#connText').textContent = 'Reconnecting'; setTimeout(connectWS, 1500); };
+    ws.onerror = () => { try { ws.close(); } catch (e) {} };
+    ws.onmessage = ev => {
+      if (typeof ev.data === 'string') {
+        let d;
+        try { d = JSON.parse(ev.data); } catch (e) { return; }
+        if (d.type === 'mics' || d.type === 'hello') applyMics(Array.isArray(d.mics) ? d.mics : []);
+      } else if (ev.data instanceof ArrayBuffer) {
+        handleBinary(ev.data);
+      }
+    };
+  }
+
+  /* ================= hail mary: straight mic passthrough ================= */
+  function enterHailMary() {
+    ensureAudio();
+    S.hailMary = true;
+    try { audio.pause(); } catch (e) {}
+    $('#drawer').classList.remove('open');
+    $('#backdrop').classList.remove('open');
+    $('#idle').classList.add('hidden');
+    $('#playing').classList.add('hidden');
+    $('#hailmary').classList.remove('hidden');
+    document.title = 'Hail Mary — Mic Drop';
+    renderHM();
+    sendPlayer(true);
+  }
+  function exitHailMary() {
+    S.hailMary = false;
+    $('#hailmary').classList.add('hidden');
+    if (S.song) { $('#playing').classList.remove('hidden'); document.title = S.song.title + ' — Mic Drop'; }
+    else { $('#idle').classList.remove('hidden'); document.title = 'Mic Drop — Stage'; }
+    sendPlayer(true);
+  }
+  function renderHM() {
+    const wrap = $('#hmMics');
+    wrap.innerHTML = '';
+    S.hmMeters = new Map();
+    const list = sortedMics();
+    if (!list.length) {
+      const p = document.createElement('p');
+      p.className = 'empty';
+      p.textContent = 'No phones connected. Let everyone scan the QR in the Invite tab first — then their voices come straight out of this device.';
+      wrap.appendChild(p);
+      return;
+    }
+    for (const m of list) {
+      const card = document.createElement('div');
+      card.className = 'hm-card';
+      const orb = document.createElement('div');
+      orb.className = 'hm-orb';
+      orb.style.background = `radial-gradient(circle at 34% 28%, rgba(255,255,255,.4), transparent 45%), ${colorFor(m.slot)}`;
+      orb.textContent = initialOf(m.name);
+      const nm = document.createElement('div');
+      nm.className = 'hm-name';
+      nm.textContent = m.name;
+      const meter = document.createElement('div');
+      meter.className = 'hm-meter';
+      const bar = document.createElement('i');
+      meter.appendChild(bar);
+      const tag = document.createElement('div');
+      tag.className = 'hm-tag';
+      tag.textContent = S.screenMuted.has(m.slot) ? 'muted on this screen' : (m.muted ? 'muted on the phone' : 'streaming live');
+      card.append(orb, nm, meter, tag);
+      wrap.appendChild(card);
+      S.hmMeters.set(m.slot, { card, orb, bar });
+    }
+  }
+
+  /* ================= mics UI ================= */
+  function applyMics(list) {
+    const next = new Map();
+    for (const m of list) {
+      if (!m || typeof m.slot !== 'number') continue;
+      next.set(m.slot, m);
+    }
+    const curSlot = new Set(next.keys());
+    for (const slot of Array.from(S.nodes.keys())) {
+      if (!curSlot.has(slot)) { const n = S.nodes.get(slot); if (n && n.gain) { try { n.gain.disconnect(); } catch (e) {} } S.nodes.delete(slot); }
+    }
+    for (const slot of Array.from(S.screenMuted)) if (!curSlot.has(slot)) S.screenMuted.delete(slot);
+    S.mics = next;
+    renderMics();
+    renderPills();
+    if (S.hailMary) renderHM();
+    $('#connText').textContent = next.size ? `${next.size} mic${next.size === 1 ? '' : 's'}` : 'Live';
+  }
+  function sortedMics() { return [...S.mics.values()].sort((a, b) => a.slot - b.slot); }
+
+  function renderPills() {
+    const wrap = $('#micPills');
+    wrap.innerHTML = '';
+    for (const m of sortedMics()) {
+      const a = document.createElement('div');
+      a.className = 'avatar' + (m.muted ? ' is-muted' : '');
+      a.style.background = colorFor(m.slot);
+      a.textContent = initialOf(m.name);
+      a.title = m.name + (m.muted ? ' (muted)' : '');
+      const badge = document.createElement('span');
+      badge.className = 'muted-badge';
+      a.appendChild(badge);
+      wrap.appendChild(a);
+      const me = S.meterEls.get(m.slot) || {};
+      me.avatar = a;
+      S.meterEls.set(m.slot, me);
+    }
+  }
+
+  function renderMics() {
+    const rows = $('#micRows');
+    rows.innerHTML = '';
+    const prevEls = S.meterEls;
+    S.meterEls = new Map();
+    const list = sortedMics();
+    if (!list.length) {
+      const p = document.createElement('p');
+      p.className = 'empty';
+      p.textContent = 'No phones connected yet. Open the Invite tab and let everyone scan the QR code.';
+      rows.appendChild(p);
+      return;
+    }
+    for (const m of list) {
+      const row = document.createElement('div');
+      row.className = 'mic-row';
+      row.dataset.slot = m.slot;
+
+      const top = document.createElement('div'); top.className = 'mic-top';
+      const dot = document.createElement('span'); dot.className = 'mic-dot'; dot.style.background = colorFor(m.slot);
+      const nm = document.createElement('span'); nm.className = 'mic-name'; nm.textContent = m.name;
+      const tag = document.createElement('span'); tag.className = 'mic-tag'; tag.textContent = m.muted ? 'phone muted' : '';
+      const mute = document.createElement('button'); mute.className = 'mic-mute' + (S.screenMuted.has(m.slot) ? ' on' : '');
+      mute.textContent = S.screenMuted.has(m.slot) ? 'Unmute' : 'Mute';
+      mute.addEventListener('click', () => {
+        if (S.screenMuted.has(m.slot)) S.screenMuted.delete(m.slot); else S.screenMuted.add(m.slot);
+        applyGain(m.slot);
+        mute.classList.toggle('on', S.screenMuted.has(m.slot));
+        mute.textContent = S.screenMuted.has(m.slot) ? 'Unmute' : 'Mute';
+      });
+      top.append(dot, nm, tag, mute);
+
+      const meter = document.createElement('div'); meter.className = 'mic-meter';
+      const bar = document.createElement('i');
+      meter.appendChild(bar);
+
+      const gr = document.createElement('div'); gr.className = 'mic-gain-row';
+      const gl = document.createElement('span'); gl.textContent = 'Gain';
+      const rng = document.createElement('input');
+      rng.type = 'range'; rng.className = 'mic-gain'; rng.min = '0'; rng.max = '2'; rng.step = '0.05';
+      rng.value = String(S.gains.has(m.slot) ? S.gains.get(m.slot) : 1);
+      rng.setAttribute('aria-label', m.name + ' gain');
+      rng.addEventListener('input', () => { S.gains.set(m.slot, parseFloat(rng.value)); applyGain(m.slot); });
+      gr.append(gl, rng);
+
+      row.append(top, meter, gr);
+      rows.appendChild(row);
+      const el = { bar, avatar: prevEls.get(m.slot) ? prevEls.get(m.slot).avatar : null };
+      S.meterEls.set(m.slot, el);
+    }
+  }
+
+  /* ================= song library ================= */
+  function renderLibrary() {
+    const grid = $('#songGrid');
+    grid.innerHTML = '';
+    if (!S.songs.length) {
+      const p = document.createElement('p'); p.className = 'empty';
+      p.textContent = 'No songs loaded yet.';
+      grid.appendChild(p);
+      return;
+    }
+    for (const s of S.songs) {
+      const b = document.createElement('button');
+      b.className = 'song-tile';
+      b.dataset.id = s.id;
+      const t = document.createElement('span'); t.className = 't'; t.textContent = s.title;
+      const a = document.createElement('span'); a.className = 'a'; a.textContent = s.artist || '';
+      const d = document.createElement('span'); d.className = 'd'; d.textContent = fmt(s.duration);
+      b.append(t, a, d);
+      b.addEventListener('click', () => playSong(s));
+      grid.appendChild(b);
+    }
+    renderSongList();
+    filterLibrary();
+  }
+
+  function renderSongList() {
+    const list = $('#songList');
+    list.innerHTML = '';
+    for (const s of S.songs) {
+      const row = document.createElement('div');
+      row.className = 'srow' + (S.song && S.song.id === s.id ? ' now' : '');
+      row.dataset.id = s.id;
+      const box = document.createElement('div');
+      const st = document.createElement('div'); st.className = 'st'; st.textContent = s.title;
+      const sa = document.createElement('div'); sa.className = 'sa'; sa.textContent = s.artist || '';
+      box.append(st, sa);
+      const sd = document.createElement('span'); sd.className = 'sd'; sd.textContent = fmt(s.duration);
+      row.append(box, sd);
+      row.addEventListener('click', () => { playSong(s); closeDrawer(); });
+      list.appendChild(row);
+    }
+    filterSongList();
+  }
+
+  function filterLibrary() {
+    const q = ($('#songSearch').value || '').trim().toLowerCase();
+    for (const el of $('#songGrid').children) {
+      const id = el.dataset.id;
+      if (!id) continue;
+      const s = S.songs.find(x => x.id === id);
+      el.style.display = !q || (s.title + ' ' + (s.artist || '')).toLowerCase().includes(q) ? '' : 'none';
+    }
+  }
+  function filterSongList() {
+    const q = ($('#dSearch').value || '').trim().toLowerCase();
+    for (const el of $('#songList').children) {
+      const id = el.dataset.id;
+      if (!id) continue;
+      const s = S.songs.find(x => x.id === id);
+      el.style.display = !q || (s.title + ' ' + (s.artist || '')).toLowerCase().includes(q) ? '' : 'none';
+    }
+  }
+
+  /* ================= drawer ================= */
+  function openDrawer(tab) {
+    if (tab) selectTab(tab);
+    $('#drawer').classList.add('open');
+    $('#backdrop').classList.add('open');
+  }
+  function closeDrawer() {
+    $('#drawer').classList.remove('open');
+    $('#backdrop').classList.remove('open');
+  }
+  function selectTab(tab) {
+    for (const b of document.querySelectorAll('.tab-btn')) b.classList.toggle('active', b.dataset.tab === tab);
+    for (const t of document.querySelectorAll('.drawer-body .tab')) t.classList.toggle('active', t.id === 'tab-' + tab);
+  }
+
+  /* ================= main loop ================= */
+  function tick() {
+    requestAnimationFrame(tick);
+    if (S.song) {
+      const t = audio.currentTime + S.offset;
+      updateProgress();
+      const lines = S.lines;
+      let idx = -1;
+      for (let i = 0; i < lines.length; i++) { if (lines[i].t <= t) idx = i; else break; }
+      if (idx !== S.curIdx) {
+        const prev = S.curIdx;
+        S.curIdx = idx;
+        for (let i = 0; i < lines.length; i++) {
+          const ln = lines[i];
+          ln.el.classList.toggle('now', i === idx);
+          ln.el.classList.toggle('near', i === idx + 1 || i === idx - 1);
+        }
+        if (prev >= 0 && lines[prev]) for (const sp of lines[prev].spans) sp.style.setProperty('--p', 1);
+        positionLyrics(Math.max(idx, 0), false);
+        sendPlayer(true);
+      }
+      if (idx >= 0) {
+        const ln = lines[idx];
+        for (let j = 0; j < ln.words.length; j++) {
+          const w = ln.words[j];
+          const p = clamp((t - w.t) / (w.e - w.t), 0, 1);
+          ln.spans[j].style.setProperty('--p', p.toFixed(3));
+        }
+      }
+      sendPlayer(false);
+    }
+    // meters
+    for (const [slot, n] of S.nodes) {
+      n.level *= 0.86;
+      if (n.level < 0.002) n.level = 0;
+      const els = S.meterEls.get(slot);
+      if (els) {
+        if (els.bar) els.bar.style.transform = `scaleX(${clamp(n.level, 0, 1).toFixed(3)})`;
+        if (els.avatar) els.avatar.classList.toggle('speaking', n.level > 0.05);
+      }
+      if (S.hailMary) {
+        const hm = S.hmMeters.get(slot);
+        if (hm) {
+          hm.bar.style.transform = `scaleX(${clamp(n.level, 0, 1).toFixed(3)})`;
+          hm.orb.style.setProperty('--lv', clamp(n.level, 0, 1).toFixed(3));
+          hm.card.classList.toggle('speaking', n.level > 0.05);
+        }
+      }
+    }
+  }
+
+  /* ================= wiring ================= */
+  function wire() {
+    $('#btnSongs').addEventListener('click', () => openDrawer('songs'));
+    $('#btnInvite').addEventListener('click', () => openDrawer('invite'));
+    $('#btnHailMary').addEventListener('click', () => { if (S.hailMary) exitHailMary(); else enterHailMary(); });
+    $('#hmBack').addEventListener('click', exitHailMary);
+    $('#micPills').addEventListener('click', () => openDrawer('mics'));
+    $('#drawerClose').addEventListener('click', closeDrawer);
+    $('#backdrop').addEventListener('click', closeDrawer);
+    for (const b of document.querySelectorAll('.tab-btn')) b.addEventListener('click', () => selectTab(b.dataset.tab));
+    $('#songSearch').addEventListener('input', filterLibrary);
+    $('#dSearch').addEventListener('input', filterSongList);
+    $('#btnPlay').addEventListener('click', togglePlay);
+    $('#btnNext').addEventListener('click', () => nextSong(1));
+    $('#btnPrev').addEventListener('click', () => nextSong(-1));
+
+    $('#offMinus').addEventListener('click', () => adjustOffset(-0.5));
+    $('#offPlus').addEventListener('click', () => adjustOffset(0.5));
+    $('#volMusic').value = String(S.musicVol);
+    $('#volMusic').addEventListener('input', e => {
+      S.musicVol = parseFloat(e.target.value);
+      audio.volume = clamp(S.musicVol, 0, 1);
+      localStorage.setItem('karaoke-vol', String(S.musicVol));
+    });
+    $('#micMaster').addEventListener('input', e => {
+      S.micMaster = parseFloat(e.target.value);
+      if (micMasterNode) micMasterNode.gain.value = S.micMaster;
+      $('#micMasterVal').textContent = Math.round(S.micMaster * 100) + '%';
+    });
+
+    // seek
+    const prog = $('#prog');
+    const seekTo = ev => {
+      if (!S.song || !audio.duration) return;
+      const r = prog.getBoundingClientRect();
+      const f = clamp((ev.clientX - r.left) / r.width, 0, 1);
+      audio.currentTime = f * audio.duration;
+      updateProgress();
+    };
+    prog.addEventListener('pointerdown', e => {
+      if (!S.song) return;
+      prog.setPointerCapture(e.pointerId);
+      seekTo(e);
+      const mv = ev => seekTo(ev);
+      const up = () => { prog.removeEventListener('pointermove', mv); prog.removeEventListener('pointerup', up); prog.removeEventListener('pointercancel', up); sendPlayer(true); };
+      prog.addEventListener('pointermove', mv);
+      prog.addEventListener('pointerup', up);
+      prog.addEventListener('pointercancel', up);
+    });
+
+    // keyboard
+    window.addEventListener('keydown', e => {
+      if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      if (e.key === 'Escape') closeDrawer();
+      else if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+      else if (e.key === 'ArrowRight' && S.song) { audio.currentTime = Math.min((audio.duration || 0), audio.currentTime + 5); sendPlayer(true); }
+      else if (e.key === 'ArrowLeft' && S.song) { audio.currentTime = Math.max(0, audio.currentTime - 5); sendPlayer(true); }
+      else if (e.key === 'n' || e.key === 'N') nextSong(1);
+      else if (e.key === 'b' || e.key === 'B') nextSong(-1);
+      else if (e.key === 'l' || e.key === 'L') $('#drawer').classList.contains('open') ? closeDrawer() : openDrawer('songs');
+      else if (e.key === 'h' || e.key === 'H') S.hailMary ? exitHailMary() : enterHailMary();
+    });
+
+    document.addEventListener('pointerdown', () => ensureAudio(), { passive: true });
+  }
+
+  function adjustOffset(d) {
+    S.offset = Math.round((S.offset + d) * 10) / 10;
+    localStorage.setItem('karaoke-offset', String(S.offset));
+    $('#offVal').textContent = (S.offset >= 0 ? '+' : '') + S.offset.toFixed(1) + 's';
+    sendPlayer(true);
+  }
+
+  /* ================= wake lock ================= */
+  let wakeLock = null;
+  async function requestWakeLock() {
+    try { if (navigator.wakeLock && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestWakeLock(); });
+
+  /* ================= init ================= */
+  async function init() {
+    wire();
+    $('#offVal').textContent = (S.offset >= 0 ? '+' : '') + S.offset.toFixed(1) + 's';
+    ensureAudio();
+    connectWS();
+    requestAnimationFrame(tick);
+    requestWakeLock();
+    try {
+      const [songs, cfg] = await Promise.all([
+        fetch('/api/songs').then(r => r.json()),
+        fetch('/api/config').then(r => r.json()),
+      ]);
+      S.songs = Array.isArray(songs) ? songs : [];
+      renderLibrary();
+      const url = cfg.join_url;
+      for (const id of ['qr1', 'qr2']) { const img = $('#' + id); if (img) img.src = '/api/qr.svg?u=' + encodeURIComponent(url); }
+      for (const id of ['joinUrl1', 'joinUrl2']) { const a = $('#' + id); if (a) { a.textContent = url; a.href = url; } }
+    } catch (e) {
+      console.error('load failed', e);
+    }
+  }
+  init();
+})();
+</script>
+</body>
+</html>

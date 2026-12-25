@@ -1,0 +1,9 @@
+media/
+songs.json
+shot-*.png
+__pycache__/
+*.pyc
+setup_tunnel.py
+waf_create.py
+waf_explore.py
+fetch_songs.log

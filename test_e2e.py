@@ -2,11 +2,12 @@
 """End-to-end check: screen picks a song, a fake phone joins as mic, PCM reaches the screen."""
 import asyncio
 import json
+import os
 import sys
 
 from playwright.async_api import async_playwright
 
-BASE = "http://127.0.0.1:8700"
+BASE = os.environ.get("KARAOKE_BASE", "http://127.0.0.1:8700").rstrip("/")
 SHOT = "/home/mac/projects/karaoke/shot-"
 
 

@@ -293,22 +293,48 @@ def is_word_sync(r):
     return bool(r.get("hasWordSync")) or bool(re.search(r"<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>", lrc))
 
 
-def pick_lyric(cands, ref_duration):
+def pick_lyric(cands, ref_duration, texts=None):
     if not cands:
         return None
     ref = float(ref_duration) if ref_duration else 0.0
+    if isinstance(texts, str):
+        texts = [texts]
+    texts = [t for t in (texts or []) if str(t or "").strip()]
 
-    def score(r):
+    best = None
+    best_key = None
+    for r in cands:
+        if not isinstance(r, dict):
+            continue
+        lrc = r.get("syncedLyrics")
+        if not isinstance(lrc, str) or not lrc.strip():
+            continue
+        if ref:
+            d = r.get("duration")
+            if not isinstance(d, (int, float)) or d <= 0:
+                continue
+            if abs(float(d) - ref) > 12:
+                continue
+        if texts:
+            hit, artist_agrees = lyric_title_hit(r, texts)
+            if hit == 0:
+                continue
+        else:
+            hit, artist_agrees = 1, False
         d = r.get("duration")
         diff = abs(float(d) - ref) if (ref and isinstance(d, (int, float))) else 0.0
         ws = is_word_sync(r)
-        return (diff - (4.0 if ws else 0.0), 0 if ws else 1)
-
-    return min(cands, key=score)
+        key = (-hit, 0 if artist_agrees else 1,
+               diff - (4.0 if ws else 0.0), 0 if ws else 1)
+        if best_key is None or key < best_key:
+            best_key = key
+            best = r
+    return best
 
 
 def find_lyrics(title, hint, ref_duration):
-    return pick_lyric(find_lyric_candidates(title, hint), ref_duration)
+    texts = [t for t in (hint, title, clean_title(title)) if str(t or "").strip()]
+    return pick_lyric(find_lyric_candidates(title, hint), ref_duration, texts)
 
 
 def karaoke_candidates(cands):
@@ -335,19 +361,87 @@ def norm_tokens(text):
     return {w for w in words if w not in STOP_TOKENS}
 
 
+def title_parts(text):
+    base = clean_title(text)
+    parts = [p.strip() for p in SEP_RE.split(base) if p.strip()]
+    part_tokens = [norm_tokens(p) for p in parts]
+    part_tokens = [t for t in part_tokens if t]
+    return part_tokens, norm_tokens(base)
+
+
+def _sig_tokens(tokens):
+    return {t for t in tokens if len(t) >= 2}
+
+
+def lyric_title_hit(lyric, texts):
+    track_tokens = _sig_tokens(norm_tokens((lyric or {}).get("trackName") or ""))
+    artist_tokens = norm_tokens((lyric or {}).get("artistName") or "")
+    part_sets = []
+    artist_agrees = False
+    for text in texts or []:
+        if not str(text or "").strip():
+            continue
+        if artist_tokens & norm_tokens(text):
+            artist_agrees = True
+        parts, _full = title_parts(text)
+        for part in parts:
+            pt = _sig_tokens(part)
+            if pt:
+                part_sets.append(pt)
+    if not part_sets or not track_tokens:
+        return 0, artist_agrees
+    full_best = 0
+    for pt in part_sets:
+        if pt <= track_tokens:
+            full_best = max(full_best, len(pt))
+    if full_best:
+        return full_best, artist_agrees
+    partial_best = 0
+    for pt in part_sets:
+        inter = track_tokens & pt
+        if inter and len(inter) * 5 >= len(pt) * 3:
+            partial_best = max(partial_best, len(inter))
+    return partial_best, artist_agrees
+
+
+def best_title_hit(cands, texts, ref_duration=None, max_gap=12):
+    best = 0
+    for r in cands or []:
+        d = (r or {}).get("duration")
+        if isinstance(ref_duration, (int, float)) and ref_duration > 0:
+            if not (isinstance(d, (int, float)) and d > 0
+                    and abs(float(d) - float(ref_duration)) <= max_gap):
+                continue
+        hit, _ = lyric_title_hit(r, texts)
+        if hit > best:
+            best = hit
+    return best
+
+
 def tokens_share(a, b):
     return bool(norm_tokens(a) & norm_tokens(b))
 
 
-def lyric_matches_song(lyric, *texts):
-    track = str((lyric or {}).get("trackName") or "")
-    tok = norm_tokens(track)
-    if not tok:
+def lyric_matches_song(lyric, *texts, ref_duration=None, candidates=None):
+    hit, _ = lyric_title_hit(lyric, texts)
+    if hit <= 0:
         return False
-    for text in texts:
-        if tok & norm_tokens(text):
-            return True
-    return False
+    if (candidates is not None and isinstance(ref_duration, (int, float))
+            and ref_duration > 0):
+        if hit < best_title_hit(candidates, texts, ref_duration, 12):
+            return False
+    return True
+
+
+def filter_lyric_matches(cands, texts, ref_duration=None, max_gap=12):
+    matched = [r for r in cands or [] if lyric_matches_song(r, *texts)]
+    if not matched:
+        return []
+    best = best_title_hit(matched, texts, ref_duration, max_gap)
+    if best:
+        matched = [r for r in matched
+                   if lyric_title_hit(r, texts)[0] >= best]
+    return matched
 
 
 def karaoke_score(c, lyric):
@@ -387,13 +481,13 @@ def rank_karaoke(cands, lyric):
     return ranked
 
 
-def pick_lyric_for(cands, ref_duration, max_gap=12):
+def pick_lyric_for(cands, ref_duration, max_gap=12, texts=None):
     if not isinstance(ref_duration, (int, float)) or ref_duration <= 0:
         return None
     timed = [r for r in cands
              if isinstance(r.get("duration"), (int, float)) and r["duration"] > 0]
     near = [r for r in timed if abs(float(r["duration"]) - float(ref_duration)) <= max_gap]
-    return pick_lyric(near, ref_duration) if near else None
+    return pick_lyric(near, ref_duration, texts) if near else None
 
 
 def pick_karaoke(cands, ref_duration):
@@ -510,8 +604,7 @@ def find_karaoke_pair(title, hint, lyric_cands):
     if not lyric_cands:
         return None
     texts = [t for t in (hint, clean_title(title), title) if str(t or "").strip()]
-    matched_lyrics = [r for r in lyric_cands
-                      if any(lyric_matches_song(r, t) for t in texts)]
+    matched_lyrics = [r for r in lyric_cands if lyric_matches_song(r, *texts)]
     if not matched_lyrics:
         return None
     try:
@@ -524,7 +617,8 @@ def find_karaoke_pair(title, hint, lyric_cands):
         cd = c.get("duration")
         if not isinstance(cd, (int, float)) or cd <= 0:
             continue
-        lyric = pick_lyric_for(matched_lyrics, cd, 12)
+        lyric = pick_lyric_for(filter_lyric_matches(matched_lyrics, texts, cd, 12),
+                               cd, 12, texts)
         if not lyric:
             continue
         sc = karaoke_score(c, lyric)
@@ -551,18 +645,16 @@ def import_song(video_id, mode, hint):
     lrc_best = None
     if mode == "karaoke":
         texts = [t for t in (hint, title, clean_title(title)) if str(t or "").strip()]
-        matched = [r for r in lyric_cands
-                   if any(lyric_matches_song(r, t) for t in texts)]
-        lrc_best = pick_lyric_for(matched, meta_dur, 12)
+        matched = filter_lyric_matches(lyric_cands, texts, meta_dur, 12)
+        lrc_best = pick_lyric_for(matched, meta_dur, 12, texts)
         if lrc_best is None:
             raise ImportFailure("No synced lyrics matched this instrumental within 12 seconds of its length.")
         if not karaoke_candidates([{"title": title, "id": video_id}]):
             raise ImportFailure("That video doesn't look like a karaoke or instrumental track.")
     elif mode != "find_karaoke":
         texts = [t for t in (hint, title, clean_title(title)) if str(t or "").strip()]
-        matched = [r for r in lyric_cands
-                   if any(lyric_matches_song(r, t) for t in texts)]
-        lrc_best = pick_lyric(matched, meta_dur) if matched else None
+        matched = filter_lyric_matches(lyric_cands, texts, meta_dur, 12)
+        lrc_best = pick_lyric(matched, meta_dur, texts) if matched else None
 
     chosen_id = video_id
     chosen_title = title
@@ -607,7 +699,10 @@ def import_song(video_id, mode, hint):
     dest = download_audio(chosen_id, sid)
     actual = probe_dur(str(dest))
     if not swapped and mode != "find_karaoke" and not meta_dur and actual > 0 and lyric_cands:
-        lrc_best = pick_lyric(lyric_cands, actual)
+        actual_texts = [t for t in (hint, title, chosen_title, clean_title(title),
+                                    clean_title(chosen_title)) if str(t or "").strip()]
+        lrc_best = pick_lyric(filter_lyric_matches(lyric_cands, actual_texts, actual, 12),
+                              actual, actual_texts)
         lrc_text = lrc_best["syncedLyrics"]
         title_display = title_case_if_flat(lrc_best.get("trackName") or "")
         if not title_display:
@@ -625,7 +720,8 @@ def import_song(video_id, mode, hint):
     if mode == "karaoke" or swapped:
         texts = [t for t in (hint, title, chosen_title, clean_title(title),
                              clean_title(chosen_title)) if str(t or "").strip()]
-        if not any(lyric_matches_song(lrc_best, t) for t in texts):
+        if not lyric_matches_song(lrc_best, *texts, ref_duration=duration,
+                                  candidates=lyric_cands):
             raise ImportFailure("The chosen track didn't match the synced lyrics for this song.")
         lyr_dur = lrc_best.get("duration")
         if (isinstance(lyr_dur, (int, float)) and lyr_dur > 0
@@ -695,12 +791,17 @@ def api_karaoke_options(payload: dict = Body(default=None)):
     if not lyric_cands:
         return JSONResponse(status_code=422, content={"error": "No synced lyrics found for this song."})
     texts = [t for t in (hint, title, clean_title(title)) if str(t or "").strip()]
-    matched = [r for r in lyric_cands if any(lyric_matches_song(r, t) for t in texts)]
+    matched = filter_lyric_matches(lyric_cands, texts, meta_dur, 12)
     if not matched:
         return JSONResponse(status_code=422, content={"error": "No synced lyrics matched this song."})
-    timed = [r for r in matched
-             if isinstance(r.get("duration"), (int, float)) and r["duration"] > 0]
-    lyric = pick_lyric(timed, meta_dur) if timed else matched[0]
+    if isinstance(meta_dur, (int, float)) and meta_dur > 0:
+        lyric = pick_lyric(matched, meta_dur, texts)
+    else:
+        timed = [r for r in matched
+                 if isinstance(r.get("duration"), (int, float)) and r["duration"] > 0]
+        lyric = pick_lyric(timed, meta_dur, texts) if timed else None
+    if lyric is None:
+        return JSONResponse(status_code=422, content={"error": "No synced lyrics matched this song."})
     ws = is_word_sync(lyric)
     requested = {
         "id": meta.get("id") or video_id,
